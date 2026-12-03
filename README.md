@@ -2,7 +2,7 @@
 
 # PairForge
 
-**从原始图文清单生成可复核、可验证的训练数据集。**<br>
+**把图文清单编译成可复核、可追溯版本的数据集。**<br>
 **Build auditable, versioned training datasets from images and captions.**
 
 [![PairForge checks](https://github.com/pugyy/pairforge/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/pugyy/pairforge/actions/workflows/check.yml)
@@ -18,20 +18,20 @@
 
 [功能概览](#功能概览) · [快速开始](#快速开始) · [使用指南](#使用指南) · [公开基准](#公开基准) · [版本更新](#版本更新) · [English](#english)
 
-PairForge 面向需要清洗和交付图文训练数据的工程与研究团队。一份清单就能描述图片、文本及来源。PairForge 将其转换为带训练、验证和测试划分的 Parquet 数据集，并交付逐条审计记录、人工复核表和 HTML 质量报告。
+PairForge 读取一份图文清单，输出可直接用于训练的 Parquet 数据集。清单每行描述一张图片、对应文本和来源；输出包含训练、验证、测试三个划分，外加逐条审计记录、人工复核表和 HTML 质量报告。
 
-交付前可以检查被拒绝的样本、训练集与验证集共享的视觉家族，以及人工复核改变了哪些记录。交付后可以校验文件是否与发布时一致。
+数据集交出去之前，需要确认三件事：哪些样本被拒绝、相似图片是否分散在不同划分、人工复核改动过什么。交出去之后，需要确认文件与发布时一致。`verify` 分别对应后两件事。
 
 ### 功能概览
 
-| 能力 | 使用场景 |
+| 能力 | 做什么 |
 | --- | --- |
-| **导入校验与去重** | 发现坏图、缺失图片、缺少描述和重复图文对。超限图片会在解码前拒绝，并在审计中记录原因。 |
-| **视觉分组与数据划分** | 识别视觉上接近的图片，尽量避免同一视觉家族跨集合。报告显示隔离比例、集合覆盖和不同集合共享的家族。 |
-| **图文匹配评分** | 可选用 CLIP 给图片和描述打分，将低于阈值的样本送审。可单进程运行，也可用 Ray Data 并行评分。 |
-| **人工复核与回写** | 通过 CSV 保留、拒绝或修正描述。决定绑定样本指纹，人工修订生成新的发布版本。 |
-| **中断恢复和版本对比** | 沿用同一输出目录可复用已经完成的评分分片。用 `diff` 查看样本增删、状态和描述变化。 |
-| **可校验的数据交付** | 用 `verify` 检查文件 SHA-256、已发布样本归属以及 Parquet 和审计中的图像尺寸。 |
+| **导入校验与去重** | 拦下坏图、缺失图片、空描述和完全重复的图文对，逐条记入审计并注明原因。超过像素上限的图片在解码前即被拒绝。 |
+| **视觉分组与数据划分** | 把视觉上接近的图片归入同一分组（下称视觉家族），尽量让同一家族只出现在一个划分里。报告给出隔离比例、各划分的家族数，以及仍跨划分的家族数。 |
+| **图文匹配评分** | 可选。用 CLIP 为每对图文打分，低于阈值的样本进入复核队列。单进程即可运行；需要并行时改用 Ray Data。 |
+| **人工复核与回写** | 用 CSV 逐条填写保留、拒绝或修正描述。决定与样本内容指纹绑定，旧决定不会误用到改过的样本上。修订后生成新的发布版本。 |
+| **中断恢复和版本对比** | 中断后沿用同一输出目录重新构建，已提交的评分分片直接复用。`diff` 给出样本增删、状态变化和描述修改。 |
+| **可校验的交付** | `verify` 依次检查文件 SHA-256、已发布样本归属，以及 Parquet 与审计记录中的图像尺寸是否一致。 |
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ flowchart LR
 
 ### 快速开始
 
-安装 [uv](https://docs.astral.sh/uv/)，在终端运行以下命令。示例使用 Python 3.12。
+先安装 [uv](https://docs.astral.sh/uv/)。以下命令使用 Python 3.12。
 
 ```powershell
 git clone https://github.com/pugyy/pairforge.git
@@ -54,19 +54,19 @@ uv sync --locked --python 3.12
 uv run --locked python examples/workflow.py --output demo-output/quickstart
 ```
 
-示例使用合成图片和固定评分。它会演示评分中断、恢复验证、复核回写和版本对比。终端打印两份 HTML 报告的位置。输出目录中的 `summary.json` 汇总演示结果，`version-diff.json` 记录样本级变化。重复演示时指定新的输出目录。
+示例使用合成图片和固定评分，完整走一遍中断、恢复、复核回写和版本对比。运行结束会打印两份 HTML 报告的路径，输出目录下的 `summary.json` 汇总结果，`version-diff.json` 记录样本级变化。重复运行时换一个新目录。
 
 ### 使用指南
 
 #### 1. 准备清单并构建
 
-把图片放在输入目录中，将下面的记录保存为 `data/samples.jsonl`。每行一个 JSON 对象，图片路径相对于清单所在目录，`sample_id` 在清单内唯一。
+图片放在输入目录下，清单存为 `data/samples.jsonl`，每行一个 JSON 对象。图片路径相对清单所在目录，`sample_id` 在同一清单内不能重复。
 
 ```json
 {"sample_id":"bike-001","source":"catalog","source_image_id":"photo-001","image_path":"images/photo-001.jpg","caption":"A red bicycle next to a wall."}
 ```
 
-下面用 PowerShell 构建、校验并读取发布物。
+构建、校验、读取发布物：
 
 ```powershell
 $release = uv run --locked pairforge build data/samples.jsonl --output demo-output/dataset | ConvertFrom-Json
@@ -74,40 +74,40 @@ uv run --locked pairforge verify $release.release
 uv run --locked python examples/load_release.py $release.release
 ```
 
-默认模式检查数据和图片结构，适合先跑通自己的数据。单图像素上限默认 2,500 万，可用 `--max-image-pixels N` 设置为 1 到 5,000 万。需要 CLIP 评分时，在执行命令时加 `--extra clip`，并给 `build` 加上 `--scorer clip --threshold <阈值>`。
+默认的规则模式只检查数据和图片结构，不加载模型，适合先用少量数据跑通。单图像素上限默认 2500 万，`--max-image-pixels N` 可在 1 至 5000 万之间调整。启用 CLIP 评分时，命令前加 `--extra clip`，并给 `build` 传 `--scorer clip --threshold <阈值>`。
 
 #### 2. 看报告，再回写复核决定
 
-| 交付文件 | 怎么用 |
+| 交付文件 | 里面是什么 |
 | --- | --- |
-| `train.parquet`、`validation.parquet`、`test.parquet` | 读取已接收样本的原始图片字节、尺寸、描述和可用评分。 |
-| `report.html`、`quality.json` | 查看集合规模、视觉隔离、评估就绪状态和待审样本。 |
-| `audit.jsonl` | 追查单条记录的来源、状态、划分和处理原因。 |
-| `review.jsonl`、`review-template.csv` | 查看待复核队列，填写人工决定。 |
-| `manifest.json` | 确认发布版本、构建配置和交付文件的 SHA-256。 |
+| `train.parquet`、`validation.parquet`、`test.parquet` | 已接收样本的原始图片字节、图像尺寸、描述和评分。 |
+| `report.html`、`quality.json` | 各划分的规模、视觉隔离情况、评估状态、待审样本清单。 |
+| `audit.jsonl` | 每条样本的来源、状态、划分和判定原因。 |
+| `review.jsonl`、`review-template.csv` | 待复核队列，以及填写人工决定的表格。 |
+| `manifest.json` | 发布版本、构建配置，以及各交付文件的 SHA-256。 |
 
-打开 `review-template.csv`，保留 `sample_id` 和 `sample_fingerprint`，在 `action` 填 `keep`、`reject` 或 `correct`。修正描述时，在 `replacement_caption` 填新文本。要抽查已接收样本，可先用 `review-export` 生成复核表。
+复核时打开 `review-template.csv`，保留 `sample_id` 和 `sample_fingerprint` 两列，在 `action` 填 `keep`、`reject` 或 `correct`；填 `correct` 时在 `replacement_caption` 写新描述。要抽检已经接收的样本，先用 `review-export` 导出一份复核表。
 
 ```powershell
 uv run --locked pairforge review-export $release.release --sample-id bike-001 --out demo-output/review.csv
 ```
 
-完成复核后，沿用原始输入、评分设置和输出目录，在原构建命令后加 `--reviews demo-output/review.csv`。拿到新旧两个发布路径后运行 `pairforge diff <旧版本路径> <新版本路径>`。输出含状态变化、描述修订及审计行数。
+填完后，用原始输入、相同评分设置和原输出目录重新构建，命令末尾加 `--reviews demo-output/review.csv`。得到新旧两个发布路径后，运行 `pairforge diff <旧版本路径> <新版本路径>`，输出含状态变化、描述修订和审计行数。
 
 #### 3. 明确评估要求
 
 | 需求 | 参数 |
 | --- | --- |
-| 三个集合均有样本，且检测到的视觉家族不跨集合 | `--require-evaluation` |
-| 家族独立，并且验证集和测试集各有至少 N 条已接收样本 | `--min-eval-rows N` |
-| 只约束验证和测试集行数，家族重叠继续留在报告中 | `--eval-size-only --min-eval-rows N` |
-| 控制视觉冲突造成的隔离比例 | `--max-isolation-rate`，默认 `0.10` |
+| 三个划分都有样本，且每个视觉家族只出现在一个划分 | `--require-evaluation` |
+| 在家族独立的基础上，验证集和测试集各至少 N 条已接收样本 | `--min-eval-rows N` |
+| 只约束验证集和测试集的行数，家族重叠仍写入报告 | `--eval-size-only --min-eval-rows N` |
+| 限制视觉冲突导致的数据隔离比例 | `--max-isolation-rate`，默认 `0.10` |
 
-对于由相似图片主导的语料，先检查报告中的空集合和共享家族，再选择是否作为独立评估集。最终比例随数据分布而变。检测结果也需要结合目标数据的覆盖度判断。[评估与质量报告](docs/evaluation.md)
+如果语料里相似图片占比高，先看报告中的空划分和跨划分家族，再决定是否把它当作独立评估集。最终比例取决于数据分布，检测结果也要结合目标数据的覆盖情况判断。详见[评估与质量报告](docs/evaluation.md)。
 
 ### 公开基准
 
-使用 SugarCrepe 的匹配描述和困难负例，以及对应的 COCO 图片，评估 CLIP 对图文匹配的区分能力。阈值校准和留出评估按检测到的图像家族分开。
+SugarCrepe 提供匹配描述与困难负例，配 COCO 图片，用来衡量 CLIP 区分图文是否匹配的能力。阈值校准和留出评估都以检测到的图像家族为单位切分，同一家族不会横跨两侧。
 
 ```powershell
 uv run --locked --extra clip pairforge fetch-benchmark demo-output/benchmark --pairs 64 --seed 42
@@ -115,30 +115,28 @@ $scored = uv run --locked --extra clip pairforge build demo-output/benchmark/sam
 uv run --locked --extra clip pairforge evaluate $scored.release demo-output/benchmark/benchmark.json --budget 20
 ```
 
-`0.20` 是示例评分设置。正式过滤前，用目标语料的人工标注数据校准阈值。并行评分时可安装 `ray` 额外依赖，并用 `--executor ray --workers 2` 启用两名评分 worker。
+`0.20` 只是示例取值。正式过滤前，用目标语料的人工标注数据重新校准。需要并行评分时安装 `ray` 额外依赖，并加 `--executor ray --workers 2` 启动两个评分 worker。
 
 ### 常见问题
 
-- **复核后需要重跑所有评分吗？** 沿用原评分设置和原输出目录时，已提交的评分分片通常可复用。
-- **为什么没有达到 80/10/10？** 这是分桶目标。家族重叠、隔离预算和过滤会改变最终分布。
-- **只有训练集还能发布吗？** 默认允许，报告会显示评估状态。使用独立评估门槛时，集合缺失会阻止发布。
-- **部署前需要确认什么？** 每个输出目录同时由一个写入者管理。裁剪、遮挡和语义近似可能超出视觉去重能力。多机吞吐和下游模型效果需要用目标数据实测。[系统设计与单图内存参考](docs/architecture.md)
+- **复核后要重跑全部评分吗？** 沿用原评分设置和原输出目录时，已提交的分片直接复用。
+- **为什么划分比例不是 80/10/10？** 80/10/10 是分桶目标，不是配额。家族重叠、隔离预算和筛选都会改变最终分布。
+- **只有训练集能发布吗？** 默认允许，报告会写明评估状态。启用独立评估门槛时，任一划分缺失都会阻止发布。
+- **部署前要确认什么？** 一个输出目录同时只能有一个写入进程。视觉去重对裁剪、遮挡和语义近似的图片可能失效。多机吞吐和下游模型效果都需要用目标数据实测。
 
 ### 版本更新
 
-以下为软件版本的用户可见变化。
-
-| 版本 | 用户可见变化 |
+| 版本 | 变化 |
 | --- | --- |
-| **1.7.3** | 恢复对 0.1.0 发布物的校验与版本对比。无样本指纹的旧产物需要从源数据重新构建后再导出人工复核。 |
-| **1.7.2** | 新发布物的 Parquet 包含图像宽高，校验会对照审计记录。版本对比新增审计行数。 |
-| **1.7.1** | 审计记录补充可读取的图像尺寸。像素上限可设为 1 到 5,000 万，版本对比优先采用同 ID 的已接收记录。 |
-| **1.7.0** | 增加可配置的单图像素上限，以及带行号的审计记录校验错误。 |
-| **1.6.0** | 增加只检查留出集行数的发布模式。允许共享视觉家族时，报告仍展示重叠情况。 |
-| **1.5.0** | 可分别为验证集和测试集要求最低接受行数。 |
-| **1.4.0** | 报告新增评估就绪状态，并可将视觉家族独立设为发布条件。 |
-| **1.3.0** | 为视觉冲突引入隔离预算，并改善密集图库的近重复检查速度。 |
-| **1.2.0 及更早版本** | 支持图文校验、CLIP 评分、人工复核和 Parquet 交付。1.2.0 增加对跨集合直接近重复的检查。 |
+| **1.7.3** | 恢复对 0.1.0 发布物的校验与版本对比。不含样本指纹的旧产物需从源数据重新构建后才能导出复核表。 |
+| **1.7.2** | 新发布物的 Parquet 记录图像宽高，`verify` 会与审计记录逐条比对。版本对比新增审计行数。 |
+| **1.7.1** | 审计记录补充可读取的图像尺寸。像素上限限定在 1 至 5000 万。版本对比优先采用同一 ID 下已接收的记录。 |
+| **1.7.0** | 新增可配置的单图像素上限。审计记录校验失败时报出行号。 |
+| **1.6.0** | 可只按行数约束验证集和测试集。报告仍显示家族重叠。 |
+| **1.5.0** | 可为验证集和测试集分别设定已接收样本的下限。 |
+| **1.4.0** | 报告新增评估状态，并可将家族独立设为发布条件。 |
+| **1.3.0** | 引入视觉冲突的隔离预算，并提升密集图库的近重复检测速度。 |
+| **1.2.0 及更早版本** | 建立图文校验、CLIP 评分、人工复核和 Parquet 交付。1.2.0 增加跨划分直接近重复的检查。 |
 
 ---
 
