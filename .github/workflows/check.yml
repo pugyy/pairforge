@@ -40,7 +40,7 @@ jobs:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       HF_HUB_DOWNLOAD_TIMEOUT: "90"
-      HF_HUB_CACHE: "${{ runner.temp }}/pairforge-hub"
+      HF_HUB_CACHE: "${{ github.workspace }}/.hf-hub"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
