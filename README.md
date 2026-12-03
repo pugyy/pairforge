@@ -153,7 +153,7 @@ Use it to answer concrete questions before handing off a dataset. Which rows wer
 | Capability | How it helps |
 | --- | --- |
 | **Validate and deduplicate** | Detect malformed records, missing captions, missing or unreadable images, and exact duplicate image–caption pairs. Reject oversized images before decoding and record the reason. |
-| **Group and split** | Detect visually similar images and inspect which families overlap across splits. Reports show isolation, split coverage, and detected family overlap. |
+| **Group and split** | Detect visually similar images and place each into one group, called a visual family. Reports show isolation, split coverage, and families that still cross splits. |
 | **Score image–caption alignment** | Use optional CLIP scores to prioritize low-scoring pairs for review. Score in one process or with Ray Data. |
 | **Review and revise** | Keep, reject, or correct pairs using CSV. Decisions are tied to sample fingerprints and produce a separate release. |
 | **Resume and compare** | Reuse committed score shards when resuming interrupted work. Compare dataset versions with `pairforge diff`. |
