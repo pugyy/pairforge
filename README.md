@@ -1,24 +1,24 @@
-<h1 align="center">PairForge</h1>
+<div align="center">
 
-<p align="center">
-  <strong>Auditable image–text training datasets</strong><br>
-  图文训练数据的清洗、复核与版本化交付
-</p>
+# PairForge
 
-<p align="center">
-  <a href="#zh"><strong>中文</strong></a> · <a href="#en"><strong>English</strong></a>
-</p>
+**Auditable image–text training datasets**<br>
+**图文训练数据的清洗、复核与版本化交付**
 
-<p align="center">
-  <a href="https://github.com/pugyy/pairforge/actions/workflows/check.yml"><img src="https://github.com/pugyy/pairforge/actions/workflows/check.yml/badge.svg?branch=main" alt="PairForge checks"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
-</p>
+[![PairForge checks](https://github.com/pugyy/pairforge/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/pugyy/pairforge/actions/workflows/check.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-<a name="zh"></a>
+**[中文](#中文) · [English](#english)**
+
+</div>
+
+---
+
+<a id="中文"></a>
 
 ## 中文
 
-[快速开始](#快速开始) · [处理自己的数据](#处理自己的数据) · [公开基准](#公开基准) · [English](#en)
+[快速开始](#快速开始) · [处理自己的数据](#处理自己的数据) · [公开基准](#公开基准) · [English](#english)
 
 PairForge 将图片和 JSONL 描述清单转换成可校验的 Parquet 训练集。每条输入都留下处理记录，可追查样本为什么被接收、拒绝或送审。人工修订生成独立的数据版本，已提交的评分分片可在断点恢复或重建时复用。
 
@@ -86,11 +86,11 @@ uv run --locked --extra clip pairforge evaluate $scored.release demo-output/benc
 
 ---
 
-<a name="en"></a>
+<a id="english"></a>
 
 ## English
 
-[Quickstart](#quickstart) · [Use your own data](#use-your-own-data) · [Public benchmark](#public-benchmark) · [中文](#zh)
+[Quickstart](#quickstart) · [Use your own data](#use-your-own-data) · [Public benchmark](#public-benchmark) · [中文](#中文)
 
 PairForge builds versioned Parquet datasets from images and a JSONL caption manifest. Each input row gets an audit record, so you can see why a pair was accepted, rejected, or queued for review. Apply human decisions in a new release and reuse committed score shards when resuming a build.
 
