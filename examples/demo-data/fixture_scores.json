@@ -1,0 +1,13 @@
+{
+  "red-1": 0.8,
+  "red-2": 0.8,
+  "red-copy": 0.8,
+  "blue-wrong": 0.05,
+  "blue-good": 0.8,
+  "green-good": 0.8,
+  "orange-good": 0.8,
+  "purple-good": 0.8,
+  "black-good": 0.8,
+  "missing": 0.8,
+  "broken": 0.8
+}

@@ -1,0 +1,1 @@
+{"reasons": {"duplicate_image_caption": 1, "empty_caption": 1, "image_decode_failed": 1, "image_unreadable": 1, "low_image_text_similarity": 1, "passed": 7}, "splits": {"test": 0, "train": 6, "validation": 1}, "statuses": {"accepted": 7, "rejected": 4, "review": 1}, "total": 12}

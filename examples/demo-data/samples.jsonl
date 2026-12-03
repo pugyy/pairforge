@@ -1,0 +1,12 @@
+{"sample_id": "red-1", "source": "pairforge-generated", "source_image_id": "circle-red", "image_path": "images/circle-red.png", "caption": "A red circle on white."}
+{"sample_id": "red-2", "source": "pairforge-generated", "source_image_id": "circle-red", "image_path": "images/circle-red.png", "caption": "A scarlet disk centered on a white background."}
+{"sample_id": "red-copy", "source": "pairforge-generated", "source_image_id": "circle-red", "image_path": "images/circle-red.png", "caption": "  A RED circle on white. "}
+{"sample_id": "blue-wrong", "source": "pairforge-generated", "source_image_id": "square-blue", "image_path": "images/square-blue.png", "caption": "A green triangle on white."}
+{"sample_id": "blue-good", "source": "pairforge-generated", "source_image_id": "square-blue", "image_path": "images/square-blue.png", "caption": "A blue square on white."}
+{"sample_id": "green-good", "source": "pairforge-generated", "source_image_id": "triangle-green", "image_path": "images/triangle-green.png", "caption": "A green triangle on white."}
+{"sample_id": "orange-good", "source": "pairforge-generated", "source_image_id": "circle-orange", "image_path": "images/circle-orange.png", "caption": "An orange circle on white."}
+{"sample_id": "purple-good", "source": "pairforge-generated", "source_image_id": "square-purple", "image_path": "images/square-purple.png", "caption": "A purple square on white."}
+{"sample_id": "black-good", "source": "pairforge-generated", "source_image_id": "triangle-black", "image_path": "images/triangle-black.png", "caption": "A black triangle on white."}
+{"sample_id": "empty", "source": "pairforge-generated", "source_image_id": "triangle-green", "image_path": "images/triangle-green.png", "caption": "  "}
+{"sample_id": "missing", "source": "pairforge-generated", "source_image_id": "not-present", "image_path": "images/not-present.png", "caption": "A sample with a missing image."}
+{"sample_id": "broken", "source": "pairforge-generated", "source_image_id": "broken", "image_path": "images/broken.png", "caption": "A sample with unreadable image data."}

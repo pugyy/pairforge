@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+demo-output/
+out/
+.writer.sqlite3*
+state/
+releases/
+
+.coverage
+.coverage.*
+.mypy_cache/
+.ruff_cache/
+dist/

@@ -1,0 +1,74 @@
+name: PairForge checks
+
+"on":
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Offline checks on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --python 3.12
+      - run: uv run --locked ruff check src tests examples
+      - run: uv run --locked mypy src/pairforge
+      - run: uv run --locked pytest -q --cov --cov-report=term
+
+  ray:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --python 3.12 --extra ray
+      - run: uv run --locked --extra ray coverage run examples/check_integrations.py ray fresh-ray
+      - run: uv run --locked --extra ray coverage report --fail-under=80 --include='*/executors.py'
+
+  clip-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HUB_DOWNLOAD_TIMEOUT: "90"
+      HF_HUB_CACHE: "${{ runner.temp }}/pairforge-hub"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.HF_HUB_CACHE }}/models--openai--clip-vit-base-patch32
+          key: ${{ runner.os }}-pairforge-clip-${{ hashFiles('src/pairforge/models.py') }}
+      - run: uv sync --locked --python 3.12 --extra clip
+      - run: uv run --locked --extra clip coverage run --parallel-mode examples/check_integrations.py clip fresh-clip
+      - name: Exercise scorer error paths
+        run: uv run --locked --extra clip coverage run --parallel-mode -m pytest -q tests/test_models.py
+      - run: uv run --locked --extra clip coverage combine
+      - name: Check scorer coverage
+        run: uv run --locked --extra clip coverage report --fail-under=80 --include='*/models.py'
+      - name: Check benchmark coverage
+        run: uv run --locked --extra clip coverage report --fail-under=75 --include='*/benchmark.py'
+
+  release-gate:
+    name: PairForge release gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [offline, ray, clip-benchmark]
+    steps:
+      - name: Require every check to succeed
+        env:
+          OFFLINE: ${{ needs.offline.result }}
+          RAY: ${{ needs.ray.result }}
+          CLIP: ${{ needs.clip-benchmark.result }}
+        run: |
+          printf 'offline=%s ray=%s clip=%s\n' "$OFFLINE" "$RAY" "$CLIP"
+          test "$OFFLINE" = success && test "$RAY" = success && test "$CLIP" = success
