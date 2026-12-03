@@ -121,7 +121,7 @@ uv run --locked --extra clip pairforge evaluate $scored.release demo-output/benc
 
 - **复核后需要重跑所有评分吗？** 沿用原评分设置和原输出目录时，已提交的评分分片通常可复用。
 - **为什么没有达到 80/10/10？** 这是分桶目标。家族重叠、隔离预算和过滤会改变最终分布。
-- **仅有一个集合还能发布吗？** 默认允许，报告会显示评估状态。使用独立评估门槛时，集合缺失会阻止发布。
+- **只有训练集还能发布吗？** 默认允许，报告会显示评估状态。使用独立评估门槛时，集合缺失会阻止发布。
 - **部署前需要确认什么？** 每个输出目录同时由一个写入者管理。裁剪、遮挡和语义近似可能超出视觉去重能力。多机吞吐和下游模型效果需要用目标数据实测。[系统设计与单图内存参考](docs/architecture.md)
 
 ### 版本更新
@@ -154,12 +154,22 @@ Use it to answer concrete questions before handing off a dataset. Which rows wer
 
 | Capability | How it helps |
 | --- | --- |
-| **Validate and deduplicate** | Detect malformed records, missing or unreadable images, and exact duplicate image–caption pairs. Reject oversized images before decoding and record the reason. |
+| **Validate and deduplicate** | Detect malformed records, missing captions, missing or unreadable images, and exact duplicate image–caption pairs. Reject oversized images before decoding and record the reason. |
 | **Group and split** | Detect visually similar images and inspect which families overlap across splits. Reports show isolation, split coverage, and detected family overlap. |
 | **Score image–caption alignment** | Use optional CLIP scores to prioritize low-scoring pairs for review. Score in one process or with Ray Data. |
 | **Review and revise** | Keep, reject, or correct pairs using CSV. Decisions are tied to sample fingerprints and produce a separate release. |
 | **Resume and compare** | Reuse committed score shards when resuming interrupted work. Compare dataset versions with `pairforge diff`. |
 | **Verify delivery** | Check SHA-256 file hashes, release membership, and agreement between image dimensions in Parquet and the audit. |
+
+```mermaid
+flowchart LR
+  A["Images + JSONL manifest"] --> B["Validate, deduplicate & split"]
+  B --> C["Score in shards"]
+  C --> D["Publish a dataset version"]
+  C --> E["Human review CSV"]
+  E --> D
+  D --> F["Parquet + audit + quality report"]
+```
 
 ### Quickstart
 
@@ -231,7 +241,7 @@ uv run --locked --extra clip pairforge build demo-output/benchmark/samples.jsonl
 uv run --locked --extra clip pairforge evaluate "<scored-release-path>" demo-output/benchmark/benchmark.json --budget 20
 ```
 
-Use representative labeled data to calibrate a filtering threshold for a new dataset. For parallel scoring, install the `ray` extra and pass `--executor ray --workers 2`.
+The benchmark uses 0.20 as an example scoring threshold. Use representative labeled data to calibrate a filtering threshold for a new dataset. For parallel scoring, install the `ray` extra and pass `--executor ray --workers 2`.
 
 ### FAQ
 
