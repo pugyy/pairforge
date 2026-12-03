@@ -14,8 +14,6 @@
 
 ---
 
-<a id="中文"></a>
-
 ## 中文
 
 [功能概览](#功能概览) · [快速开始](#快速开始) · [使用指南](#使用指南) · [公开基准](#公开基准) · [版本更新](#版本更新) · [English](#english)
@@ -49,7 +47,7 @@ flowchart LR
 
 安装 [uv](https://docs.astral.sh/uv/)，在终端运行以下命令。示例使用 Python 3.12。
 
-```sh
+```powershell
 git clone https://github.com/pugyy/pairforge.git
 cd pairforge
 uv sync --locked --python 3.12
@@ -144,8 +142,6 @@ uv run --locked --extra clip pairforge evaluate $scored.release demo-output/benc
 
 ---
 
-<a id="english"></a>
-
 ## English
 
 [Features](#features) · [Quickstart](#quickstart) · [Usage guide](#usage-guide) · [Public benchmark](#public-benchmark) · [Version history](#version-history) · [中文](#中文)
@@ -223,7 +219,7 @@ Rerun the original build in the same output directory with `--reviews demo-outpu
 | Enforce holdout sizes and keep reporting any family overlap. | `--eval-size-only --min-eval-rows N` |
 | Set how much data can be isolated because of visual conflicts. | `--max-isolation-rate`, default `0.10` |
 
-When a dataset is dominated by visually similar images, check the report for empty splits and shared families before relying on the holdouts. Actual proportions depend on the dataset. [Evaluation and quality reports](docs/evaluation.md)
+When a dataset is dominated by visually similar images, check the report for empty splits and shared families before relying on the holdouts. Actual proportions depend on the dataset. [Evaluation and quality reports](docs/evaluation.md#evaluation-and-quality-reports)
 
 ### Public benchmark
 
@@ -242,7 +238,7 @@ Use representative labeled data to calibrate a filtering threshold for a new dat
 - **Does review require a full rescore?** The original output directory can reuse committed scores when scoring inputs and settings still match.
 - **Why did the splits differ from 80/10/10?** These are target proportions. Family overlap, isolation, and filtering affect the final counts.
 - **Can a dataset be published with only a training split?** The default policy permits it and reports the evaluation status. A strict evaluation policy blocks publication when a split is empty.
-- **What should I validate before deploying?** PairForge uses one writer per output directory. Visual matching can miss crops, occlusions, and semantic near-duplicates. Measure multi-machine throughput and downstream model effects with your own data. [Architecture and ingestion memory measurements](docs/architecture.md)
+- **What should I validate before deploying?** PairForge uses one writer per output directory. Visual matching can miss crops, occlusions, and semantic near-duplicates. Measure multi-machine throughput and downstream model effects with your own data. [Architecture and ingestion memory measurements](docs/architecture.md#architecture)
 
 ### Version history
 

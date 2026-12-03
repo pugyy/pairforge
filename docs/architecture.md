@@ -1,5 +1,7 @@
 # 系统设计
 
+[中文](#系统设计) · [English](#architecture)
+
 PairForge 将图文清单转换为带完整性校验的 Parquet 数据集。默认用规则检查数据结构，可选用 CLIP 给图文配对评分。评分可由单进程或 Ray Data 执行。
 
 ## 数据流
@@ -29,3 +31,39 @@ PairForge 将图文清单转换为带完整性校验的 Parquet 数据集。默�
 | 8,000 × 6,000 | 4,800 万 | 5,000 万 | 793.3 MiB |
 
 测量覆盖导入阶段的解码、像素指纹和视觉签名计算。Ray 评分、多图批次和发布阶段的内存需要分别测量。
+
+---
+
+## Architecture
+
+[中文](#系统设计) · [English](#architecture)
+
+PairForge turns an image–caption manifest into a Parquet dataset with integrity checks. Rules mode validates the input by default. Optional CLIP scoring can run in a single process or with Ray Data.
+
+### Data flow
+
+1. Validate sample IDs, captions, and images from the JSONL manifest. Remove duplicate pairs using the decoded image fingerprint and normalized caption.
+2. Find visual near-duplicates by comparing structure and color. Images grouped together must be directly similar to each other. Assign groups to train, validation, or test, then apply the isolation budget to resolve conflicts.
+3. Score candidates in shards. When resuming, validate each committed shard and its sample IDs. Recompute shards without a valid checkpoint.
+4. Send low-scoring pairs to review. A decision is tied to the sample fingerprint, so it cannot silently apply to modified input. Check exact duplicates again after caption corrections.
+5. Write Parquet, the row-level audit, the review template, the quality report, and the manifest. Verify the staged files before making the release available.
+
+### Score reuse and release verification
+
+Score checkpoints depend on the input snapshot, scorer, and shard settings. Changing a score threshold or applying review decisions can reuse existing scores when those settings match. The release records the filtering settings, split configuration, and review decisions.
+
+Evaluation conditions are checked after scoring and review, before release publication. A failed condition leaves committed scores available for a later build with the same scoring inputs.
+
+Each output directory allows one writer at a time. Readers can verify published files against the release manifest and can supply a manifest SHA-256 obtained from a trusted source.
+
+### Ingestion memory reference
+
+Measurements were made on Windows with Python 3.12.13 and Pillow 12.3.0. Each input was a synthetic RGB gradient PNG generated outside the measured process. For each size, a fresh process ingested one image. The table reports the median peak working set across three runs. [Windows process memory counters](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters)
+
+| Image dimensions | Total pixels | Configured pixel limit | Median peak working set |
+| --- | ---: | ---: | ---: |
+| 4,000 × 3,000 | 12 million | 25 million | 243.6 MiB |
+| 4,800 × 5,000 | 24 million | 25 million | 426.8 MiB |
+| 8,000 × 6,000 | 48 million | 50 million | 793.3 MiB |
+
+These measurements cover decoding, pixel fingerprinting, and visual signature generation during ingestion. Measure Ray scoring, multi-image batches, and release writing separately for capacity planning.
