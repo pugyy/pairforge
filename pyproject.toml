@@ -55,3 +55,11 @@ patch = ["subprocess", "_exit"]
 [tool.coverage.report]
 fail_under = 70
 show_missing = true
+
+[tool.coverage.paths]
+# Ray workers import a packaged copy of the source from a temporary session
+# directory; map it back so both copies count as one file.
+source = [
+    "src/pairforge",
+    "*/src/pairforge",
+]
