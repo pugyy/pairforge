@@ -1,1 +1,3 @@
-__version__ = "1.7.3"
+"""PairForge image-text dataset releases."""
+
+__version__ = "2.0.0"

@@ -1,67 +1,81 @@
-"""Static review report and machine-readable release-to-release comparison."""
+"""Offline, privacy-aware review report and sample-level release comparison."""
+
+import base64
+import hashlib
+import heapq
+import json
 from collections import Counter
 from html import escape
+from importlib.resources import files
+from io import BytesIO
 from typing import Any
 
+from PIL import Image
+
+from .cache import Row
+from .images import display_rgb
+from .ingestion import FORMATS, checked_payload
 from .pipeline import verify_with_audit
 from .reviews import template
 
+REPORT_LIMIT = 200
 
-def html_report(release_id, rows, totals):
-    pending = [row for row in rows if row["status"] == "review"]
-    pending.sort(key=lambda row: (row["score"], row["sample_id"]))
-    tiles = "".join(f"<li><strong>{escape(key)}</strong><span>{count}</span></li>"
-                    for key, count in totals["statuses"].items())
-    table_rows = "".join(
-        "<tr>" + "".join(f"<td>{escape(str(value))}</td>" for value in (
-            row["sample_id"], f'{row["score"]:.6f}', row["caption"], row["reason"]
-        )) + "</tr>" for row in pending[:200]
+
+def _preview(row: Row) -> str:
+    with Image.open(BytesIO(checked_payload(row)), formats=FORMATS) as opened:
+        with display_rgb(opened) as image:
+            image.thumbnail((256, 192), Image.Resampling.LANCZOS)
+            buffer = BytesIO()
+            # Fresh RGB pixels, without original EXIF, GPS or embedded profiles.
+            image.info.clear()
+            image.save(buffer, format="JPEG", quality=82, optimize=False)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def html_report(release_id: str, rows: list[Row], totals: Row, config: Row) -> bytes:
+    """Build a self-contained report. No external requests or image paths in its data."""
+    pending = heapq.nsmallest(
+        REPORT_LIMIT,
+        (row for row in rows if row["status"] == "review"),
+        key=lambda row: (row["score"], row["sample_id"]),
     )
-    reason_rows = "".join(f"<tr><td>{escape(reason)}</td><td>{value}</td></tr>"
-                          for reason, value in sorted(totals["reasons"].items()))
-    evaluation = totals["evaluation_readiness"]
-    split_rows = "".join(
-        f"<tr><td>{escape(split)}</td><td>{samples}</td>"
-        f"<td>{totals['groups_per_split'][split]}</td>"
-        f"<td>{evaluation['visual_families_per_split'][split]}</td></tr>"
-        for split, samples in totals["splits"].items()
+    queue = []
+    previews = {}
+    for index, row in enumerate(pending):
+        item = {
+            key: row[key]
+            for key in ("sample_id", "sample_fingerprint", "caption", "score", "source", "reason")
+        }
+        if index < config["review_previews"]:
+            pixel = row["pixel_sha256"]
+            if pixel not in previews:
+                previews[pixel] = _preview(row)
+            item["preview"] = pixel
+        queue.append(item)
+    # Keep the interactive view bounded. Machine-readable sidecars remain complete.
+    sources = heapq.nsmallest(
+        REPORT_LIMIT,
+        totals["sources"],
+        key=lambda item: (-(item["accepted"] + item["review"] + item["rejected"]), item["source"] or ""),
     )
-    warnings = "".join(f"<li>{escape(message)}</li>" for message in totals["split_warnings"])
-    isolation = totals["split_isolation"]
-    return f"""<!doctype html>
-<html lang="en"><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PairForge release report</title>
-<style>
-body{{margin:0 auto;padding:2rem;max-width:65rem;font:16px/1.55 system-ui;color:#112539;background:#f5f8fb}}
-h1{{font-size:clamp(2rem, 5vw, 3.4rem);line-height:1.08;margin:.25em 0}}
-section{{background:white;padding:1.3rem;margin-top:1rem;border:1px solid #d6e0e9;border-radius:.5rem}}
-code{{overflow-wrap:anywhere}} .totals{{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:1rem}}
-.totals li{{display:grid;padding:.75rem 1rem;border-left:3px solid #087e7c;background:#e6f5f4}}
-.totals span{{font-size:1.7rem}} table{{border-collapse:collapse;width:100%;text-align:left}}
-th,td{{padding:.55rem;border-bottom:1px solid #d6e0e9;overflow-wrap:anywhere}}
-a{{color:#065654}} .scroll{{overflow-x:auto}} .eyebrow{{color:#065654;font-weight:bold}}
-</style>
-<main><p class="eyebrow">PAIRFORGE / DATASET RELEASE</p><h1>Data quality report</h1>
-<p>Release <code>{release_id}</code></p>
-<section aria-label="Evaluation readiness"><h2>Evaluation readiness</h2>
-<p><strong>{escape(evaluation["summary"])}</strong></p></section>
-<ul class="totals">{tiles}</ul>
-<section><h2>Split coverage</h2>
-<p>Visual isolation: {isolation["isolated_rows"]} / {isolation["eligible_rows"]}
-({isolation["rate"]:.1%}); initially {isolation["initial_rate"]:.1%} before
-reassignment. {isolation["moved_rows"]} eligible rows changed split.</p>
-<ul>{warnings}</ul>
-<table><thead><tr><th>Split</th><th>Accepted rows</th><th>Visual groups</th><th>Visual families</th></tr></thead>
-<tbody>{split_rows}</tbody></table></section>
-<section><h2>Review queue</h2>
-<p>{len(pending)} pending. Showing up to 200. Scores rank candidates for review.</p>
-<p><a href="review-template.csv">Download decision template</a> · <a href="audit.jsonl">Full audit</a></p>
-<div class="scroll"><table><thead><tr><th>Sample</th><th>Score</th><th>Caption</th><th>Reason</th></tr></thead>
-<tbody>{table_rows}</tbody></table></div></section>
-<section><h2>Decision counts</h2><table><thead><tr><th>Reason</th><th>Rows</th></tr></thead>
-<tbody>{reason_rows}</tbody></table></section></main></html>
-""".encode("utf-8")
+    data = {
+        "id": release_id,
+        "version": config["engine_version"],
+        "threshold": config.get("threshold"),
+        "scorer": config["scorer"],
+        "queue": queue,
+        "previews": previews,
+        "quality": {**totals, "sources": sources, "source_count": len(totals["sources"])},
+    }
+    payload = json.dumps(data, ensure_ascii=True, allow_nan=False, separators=(",", ":"), sort_keys=True)
+    payload = payload.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
+    page = files("pairforge").joinpath("report.html").read_text(encoding="utf-8")
+    script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+    integrity = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    page = page.replace("__INTEGRITY__", integrity)
+    page = page.replace("__SUMMARY__", escape(totals["evaluation_readiness"]["summary"]))
+    # Insert untrusted data last, exactly once. Client-side strings use textContent.
+    return page.replace("__RELEASE_JSON__", payload, 1).encode("utf-8")
 
 
 def diff_releases(before, after):
@@ -79,22 +93,72 @@ def diff_releases(before, after):
     old_info, old_rows = verify_with_audit(before)
     new_info, new_rows = verify_with_audit(after)
     left, right = by_sample(old_rows), by_sample(new_rows)
-    fields = ("status", "reason", "caption", "split", "score", "image_sha256", "image_group_id")
+    fields = (
+        "status",
+        "reason",
+        "caption",
+        "split",
+        "score",
+        "image_sha256",
+        "image_group_id",
+        "source",
+        "source_image_id",
+        "image_path",
+        "group_id",
+        "review_action",
+        "review_note",
+        "visual_family_id",
+        "protected_match",
+        "text_truncated",
+    )
     changes = []
     for key in sorted(left.keys() & right.keys()):
-        delta = {field: [left[key].get(field), right[key].get(field)]
-                 for field in fields if left[key].get(field) != right[key].get(field)}
+        delta = {
+            field: [left[key].get(field), right[key].get(field)]
+            for field in fields
+            if left[key].get(field) != right[key].get(field)
+        }
         if delta:
             changes.append({"sample_id": key, "changes": delta})
     transitions = Counter(
-        " → ".join(item["changes"]["status"]) for item in changes
-        if "status" in item["changes"]
+        " → ".join(item["changes"]["status"]) for item in changes if "status" in item["changes"]
     )
+    # Include renamed samples and re-encoded images, even when IDs do not overlap.
+    holdouts: dict[tuple[str, str], str] = {}
+    for key in sorted(left):
+        row = left[key]
+        if row["status"] == "accepted" and row.get("split") in ("validation", "test"):
+            for field in ("pixel_sha256", "image_sha256", "group_id"):
+                if row.get(field):
+                    holdouts.setdefault((field, row[field]), key)
+    overlaps = []
+    moved = []
+    for key in sorted(right):
+        row = right[key]
+        if row["status"] != "accepted" or row.get("split") != "train":
+            continue
+        if (
+            key in left
+            and left[key]["status"] == "accepted"
+            and left[key].get("split") in ("validation", "test")
+        ):
+            moved.append(key)
+        for field in ("pixel_sha256", "image_sha256", "group_id"):
+            previous = holdouts.get((field, row.get(field)))
+            if previous:
+                overlaps.append({"sample_id": key, "prior_sample_id": previous, "matched_by": field})
+                break
     return {
-        "before": old_info["release_id"], "after": new_info["release_id"],
+        "holdout_to_train": moved,
+        "holdout_overlap": overlaps,
+        "before": old_info["release_id"],
+        "after": new_info["release_id"],
         "audit_row_count": {"before": old_info["audit_rows"], "after": new_info["audit_rows"]},
-        "added": sorted(right.keys() - left.keys()), "removed": sorted(left.keys() - right.keys()),
-        "changed_count": len(changes), "status_transitions": dict(transitions), "changed": changes,
+        "added": sorted(right.keys() - left.keys()),
+        "removed": sorted(left.keys() - right.keys()),
+        "changed_count": len(changes),
+        "status_transitions": dict(transitions),
+        "changed": changes,
     }
 
 

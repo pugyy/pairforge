@@ -15,8 +15,7 @@ from pairforge.pipeline import build, json_bytes, read_json, verify
 
 def test_excluded_bridge_still_counts_when_checking_independence():
     def row(group, split, edges, status="accepted"):
-        return {"image_group_id": group, "split": split,
-                "related_image_group_ids": edges, "status": status}
+        return {"image_group_id": group, "split": split, "related_image_group_ids": edges, "status": status}
 
     records = [
         row("early", "train", ["bridge"]),
@@ -39,8 +38,12 @@ def test_excluded_bridge_still_counts_when_checking_independence():
 )
 def test_evaluation_without_accepted_training_rows(accepted_split, status, empty_splits):
     rows = [
-        {"image_group_id": split, "split": split, "related_image_group_ids": [],
-         "status": "accepted" if split == accepted_split else "rejected"}
+        {
+            "image_group_id": split,
+            "split": split,
+            "related_image_group_ids": [],
+            "status": "accepted" if split == accepted_split else "rejected",
+        }
         for split in ("train", "validation", "test")
     ]
     readiness = evaluation_readiness(rows)
@@ -49,7 +52,9 @@ def test_evaluation_without_accepted_training_rows(accepted_split, status, empty
 
 
 def test_strict_evaluation_gate_rejects_training_only_and_accepts_independent_families(
-    tmp_path, monkeypatch, capsys,
+    tmp_path,
+    monkeypatch,
+    capsys,
 ):
     rng = random.Random(2026)
     chosen = {}
@@ -61,8 +66,11 @@ def test_strict_evaluation_gate_rejects_training_only_and_accepts_independent_fa
         name = f"sample-{index}.png"
         image.save(tmp_path / name)
         chosen[split] = {
-            "sample_id": f"sample-{index}", "source": "generated",
-            "source_image_id": name, "image_path": name, "caption": f"Image {index}",
+            "sample_id": f"sample-{index}",
+            "source": "generated",
+            "source_image_id": name,
+            "image_path": name,
+            "caption": f"Image {index}",
         }
         if len(chosen) == 3:
             break
@@ -78,16 +86,27 @@ def test_strict_evaluation_gate_rejects_training_only_and_accepts_independent_fa
     training = build(manifest, output, "rules", None, 3, None)
     assert training["evaluation_status"] == "training_only"
     report = Path(training["release"]) / "report.html"
-    assert "Training only." in report.read_text()
+    assert "Training only." in report.read_text(encoding="utf-8")
     with pytest.raises(ValueError, match="Full evaluation is unavailable"):
         build(manifest, output, "rules", None, 3, None, min_eval_rows=1)
 
     manifest.write_bytes(b"".join(json_bytes(row) + b"\n" for row in chosen.values()))
     strict_output = tmp_path / "size-gate"
-    monkeypatch.setattr(sys, "argv", [
-        "pairforge", "build", str(manifest), "--output", str(strict_output), "--shard-size", "3",
-        "--min-eval-rows", "2",
-    ])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pairforge",
+            "build",
+            str(manifest),
+            "--output",
+            str(strict_output),
+            "--shard-size",
+            "3",
+            "--min-eval-rows",
+            "2",
+        ],
+    )
     assert main() == 1
     error = capsys.readouterr().err
     assert "at least 2 accepted rows in each" in error

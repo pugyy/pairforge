@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-__INTEGRITY__'; base-uri 'none'; form-action 'none'">
+<title>PairForge · Dataset quality</title>
+<style>
+:root{color-scheme:light;--paper:#f4f6f9;--ink:#13233c;--sub:#58667b;--line:#e0e5ed;--blue:#284fce;--green:#00755d;--amber:#925509;--rose:#b1374d;--train:#3462ed;--validation:#12ab95;--test:#f5b84a;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#11233e;color:#f7fbff}
+.wrap{width:min(1160px,93%);margin:auto}
+.brand,.row,.tools,.brandline,.heading,.hero,.splitname,.safety,.tag,.controls,.actions,.pager{display:flex;align-items:center}
+.brandline,.heading,.hero,.pager{justify-content:space-between;gap:14px}
+.brandline{min-height:68px}
+.brand,.tools,.controls,.actions{gap:10px}
+.brand{font-size:21px;font-weight:720;letter-spacing:-.6px}
+.brand svg{width:32px}
+.brand small{font:12px var(--mono);color:#b5c6e3;letter-spacing:0;margin-left:4px}
+.tools{gap:18px}
+.tools a{color:#e2edff;font-size:13px;font-weight:540}
+#lang{background:#263b58;color:white;border:1px solid #516580;min-height:31px;padding:3px 11px}
+button,a,input,select,textarea{font:inherit}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+button,input,select,textarea,.button{color:var(--ink);border:1px solid #ccd5e2;background:white;border-radius:7px;padding:8px 12px;min-height:38px}
+button,.button{font-weight:600;cursor:pointer;display:inline-flex;justify-content:center;align-items:center;gap:7px}
+button:hover:not(:disabled),.button:hover{border-color:#7796ef;background:#f4f7ff;text-decoration:none}
+button:disabled{cursor:default;opacity:.5}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #81a3ff;outline-offset:3px}
+.primary{background:#2954d5;color:white;border-color:#2954d5}
+.primary:hover:not(:disabled){color:white;background:#173fae}
+h1,h2,p,ul{margin:0}
+h1{font-size:clamp(28px,3.1vw,39px);line-height:1.2;letter-spacing:-1.2px;font-weight:720}
+h2{font-size:18px;line-height:1.3;letter-spacing:-.36px}
+.hero{margin:34px 0 24px;align-items:flex-end}
+.kicker{font:650 11px/1.5 var(--mono);text-transform:uppercase;letter-spacing:1.9px;color:var(--blue);margin-bottom:8px}
+.dim,small{color:var(--sub);font-size:13px}
+.details{margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+code,.mono{font:13px/1.5 var(--mono);overflow-wrap:anywhere}
+.badge{display:inline-flex;align-items:center;font:600 12px/1.4 var(--mono);padding:4px 9px;background:#eef3fe;color:#2d4fac;border:1px solid #dbe5ff;border-radius:6px}
+.status{display:flex;gap:12px;align-items:flex-start;max-width:430px;background:#fffaee;border:1px solid #f2e0b3;border-radius:10px;padding:13px 16px;color:#795219}
+.status.pass{background:#e9f7f2;border-color:#bfebda;color:#0b6854}
+.status strong{display:block;font-size:14px;line-height:1.4}
+.status p{font-size:13px;margin-top:3px}
+.status svg{width:22px;flex:none}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 4px #15294c04;padding:22px 24px;min-width:0}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:18px 0 20px}
+.metric{padding:1px 24px;min-width:0}
+.metric+.metric{border-left:1px solid var(--line)}
+.metric>div:first-child{color:var(--sub);font-size:13px;font-weight:560;display:flex;gap:8px;align-items:center}
+.dot{display:inline-block;border-radius:50%;width:9px;height:9px;flex:none}
+.total{background:#8190a9}.accepted{background:#009e78}.review{background:#eb9b23}.rejected{background:#dc5369}
+.number{font-size:clamp(26px,3vw,34px);line-height:1.2;font-weight:660;letter-spacing:-.6px;margin-top:7px}
+.number small{font-size:13px;font-weight:500;margin-left:10px;letter-spacing:0}
+.grid{display:grid;grid-template-columns:1.32fr 1fr;gap:18px}
+main>section,.grid{margin-top:18px}
+.heading{margin-bottom:18px;flex-wrap:wrap}
+.track{background:#eaf0f8;border-radius:5px;height:14px;display:flex;gap:2px;overflow:hidden;margin:6px 0 13px}
+.train{background:var(--train)}.validation{background:var(--validation)}.test{background:var(--test)}
+.splitname{gap:8px;font-weight:590}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:9px 5px;border-bottom:1px solid #e9edf3;text-align:right}
+th{color:var(--sub);font-weight:500;font-size:12px}
+th:first-child,td:first-child{text-align:left;overflow-wrap:anywhere;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+tbody tr:last-child td{border:0}
+.scroll{overflow-x:auto}
+.safety{justify-content:space-between;padding:9px 0;gap:12px;font-size:13px;line-height:1.65}
+.safety+.safety{border-top:1px solid #e9edf3}
+.safety b{font-weight:630;flex:none}
+.note{border-radius:7px;padding:9px 12px;background:#f4f6fa;margin-top:11px;font-size:12px;color:#495a72;overflow-wrap:anywhere}
+.warning{color:#805011;background:#fffaee}
+#review h2 span{color:var(--amber);font-weight:500}
+.controls,.actions{flex-wrap:wrap}
+.controls{margin-bottom:16px;justify-content:space-between}
+.controls input{min-width:100px;width:min(345px,100%)}
+#queue{border-top:1px solid var(--line)}
+.sample{display:flex;align-items:flex-start;gap:16px;padding:17px 0}
+.sample+.sample{border-top:1px solid var(--line)}
+.sample img{width:132px;height:104px;object-fit:contain;border-radius:8px;border:1px solid #e2e8f0;background:#f4f7fa}
+.caption{flex:1;min-width:0;overflow-wrap:anywhere}
+.caption p{white-space:pre-wrap;max-height:190px;overflow:auto;margin:5px 0;line-height:1.55}
+.sample .row{gap:9px;flex-wrap:wrap}
+.sample code{font-weight:600}
+.score{color:var(--amber);background:#fff3df;padding:2px 7px;border-radius:5px;font:12px var(--mono)}
+.sample .actions{gap:5px;justify-content:flex-end}
+.sample button{font-size:13px;min-height:34px;padding:6px 10px}
+.sample button[aria-pressed=true]{color:white;background:var(--blue);border-color:var(--blue)}
+.sample button[data-action=keep][aria-pressed=true]{background:var(--green);border-color:var(--green)}
+.sample button[data-action=reject][aria-pressed=true]{background:var(--rose);border-color:var(--rose)}
+textarea{width:100%;min-height:70px;resize:vertical;margin-top:10px}
+.pager{flex-wrap:wrap;margin-top:12px}
+.pager button{min-height:32px;padding:4px 10px}
+.zero{text-align:center;padding:26px 10px;color:var(--sub)}
+.reason{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:13px;align-items:center;overflow-wrap:anywhere}
+.reasonmeter{height:4px;margin-top:6px;background:#eff3fa;border-radius:4px;overflow:hidden}
+.reasonmeter div{height:100%;background:#7798f4}
+footer{padding:26px 0 38px;color:var(--sub);font-size:12px}
+footer code{font-size:11px}
+footer .row{gap:14px;flex-wrap:wrap;margin-top:8px}
+[hidden]{display:none!important}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.hero{align-items:flex-start;flex-direction:column}.status{max-width:none;width:100%}.sample{flex-wrap:wrap}.sample .actions{width:100%;justify-content:flex-start}.metric{padding:2px 16px}.number small{display:block;margin:4px 0 0}}
+@media(max-width:600px){.wrap{width:92%}.panel{padding:18px 16px}.metrics{grid-template-columns:repeat(2,1fr);row-gap:16px;padding:16px 0}.metric:nth-child(3){border-left:0}.hero{margin:24px 0 18px}.brandline{min-height:58px}.brand{font-size:18px;gap:6px}.brand small,.tools a:first-child{display:none}.brand svg{width:27px}.tools{gap:10px}.sample img{width:86px;height:75px}.sample{gap:10px}.caption{min-width:155px}.sample button{flex:1}th,td{padding:8px 3px;font-size:12px}.scroll table{min-width:320px}.controls input,.controls select{width:100%}.actions{gap:7px}.actions button,.actions a{font-size:13px}.number small{display:inline;margin-left:7px}.note{line-height:1.65}}
+@media print{body{background:white}.wrap{width:100%}.panel{box-shadow:none;break-inside:avoid}header,.tools,.controls,.actions,.pager{display:none}.sample{break-inside:avoid}.hero{margin-top:0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap brandline">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M3 11 18 3l15 8-15 8z" fill="#9db7ff"/><path d="m3 18 5-2.8 10 5.4 10-5.4 5 2.8-15 8z" fill="#507bff"/><path d="m3 25 5-2.8 10 5.4 10-5.4 5 2.8-15 8z" fill="#54e2c1"/></svg>
+      PairForge <small id="version"></small>
+    </div>
+    <nav class="tools"><a href="audit.jsonl" download data-en="Audit log" data-zh="逐行审计"></a><a href="manifest.json" download data-en="Manifest" data-zh="发布清单"></a><button id="lang" type="button">中文</button></nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <p class="kicker" data-en="Dataset release" data-zh="数据集发布"></p>
+      <h1 data-en="Dataset quality" data-zh="数据质量报告">Dataset quality</h1>
+      <div class="details"><code id="shortid"></code><span class="dim">/</span><span id="scorer" class="dim"></span></div>
+    </div>
+    <div id="status" class="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 3.5 6v5q0 7 8.5 11 8.5-4 8.5-11V6Z"/><path id="check" d="M8 12l3 3 5-6"/></svg><div><strong id="status-title"></strong><p id="summary"></p></div></div>
+  </div>
+  <noscript><p>__SUMMARY__</p><a href="quality.json">Quality JSON</a> · <a href="review-template.csv">Review CSV</a></noscript>
+  <section id="metrics" class="metrics panel"></section>
+  <div class="grid">
+    <section class="panel">
+      <div class="heading"><h2 data-en="Split coverage" data-zh="集合分布"></h2><span class="badge" id="strategy"></span></div>
+      <div class="track" id="distribution"></div>
+      <table>
+        <thead><tr><th data-en="Split" data-zh="集合"></th><th data-en="Rows" data-zh="样本"></th><th data-en="Share" data-zh="占比"></th><th data-en="Groups" data-zh="视觉组"></th><th data-en="Families" data-zh="家族"></th></tr></thead>
+        <tbody id="splits"></tbody>
+      </table>
+      <div id="caution" class="note"></div>
+    </section>
+    <section class="panel">
+      <div class="heading"><h2 data-en="Leakage checks" data-zh="泄漏检查"></h2><span id="protection" class="dim"></span></div>
+      <div id="safety"></div>
+      <p id="reference" class="note"></p>
+    </section>
+  </div>
+  <section class="panel" id="review">
+    <div class="heading"><h2><b data-en="Review queue" data-zh="人工复核"></b> <span id="pending"></span></h2><div class="actions"><a class="button" href="review-template.csv" download data-en="Full CSV template" data-zh="完整复核表"></a><button class="primary" id="export" disabled></button></div></div>
+    <div id="filter" class="controls">
+      <input type="search" id="query" maxlength="512">
+      <select id="mode"><option value="all" data-en="All shown" data-zh="全部展示项"></option><option value="waiting" data-en="Undecided" data-zh="未处理"></option><option value="done" data-en="Decided" data-zh="已处理"></option></select>
+    </div>
+    <div id="queue"></div>
+    <div class="pager"><small id="range" aria-live="polite"></small><div class="actions"><button id="prev" data-en="Previous" data-zh="上一页"></button><button id="next" data-en="Next" data-zh="下一页"></button></div></div>
+    <p class="note" id="instructions"></p>
+  </section>
+  <div class="grid">
+    <section class="panel">
+      <div class="heading"><h2 data-en="Source breakdown" data-zh="来源分布"></h2><span class="dim" id="sourcecount"></span></div>
+      <div class="scroll"><table><thead><tr><th data-en="Source" data-zh="来源"></th><th data-en="Accepted" data-zh="接收"></th><th data-en="Review" data-zh="待审"></th><th data-en="Rejected" data-zh="拒绝"></th><th data-en="Protected" data-zh="保护拦截"></th></tr></thead><tbody id="sources"></tbody></table></div>
+    </section>
+    <section class="panel"><h2 data-en="Decision reasons" data-zh="处理原因"></h2><div id="reasons"></div></section>
+  </div>
+</main>
+<footer class="wrap"><code id="fullid"></code><div class="row"><a href="quality.json" download>quality.json</a><a href="review.jsonl" download>review.jsonl</a><a href="audit.jsonl" download>audit.jsonl</a><a href="manifest.json" download>manifest.json</a></div></footer>
+<script type="application/json" id="data">__RELEASE_JSON__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const q = data.quality, ready = q.evaluation_readiness, iso = q.split_isolation, guard = q.protection;
+const decisions = new Map(), perPage = 8;
+let zh = /^zh/i.test(navigator.language), page = 0, dirty = false;
+const t = (en, cn) => zh ? cn : en;
+const number = value => Number(value || 0).toLocaleString(zh ? "zh-CN" : "en-US");
+const percent = (value, total) => total ? (100 * value / total).toFixed(1) + "%" : "—";
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function overview() {
+  document.documentElement.lang = t("en","zh-CN");
+  document.title = "PairForge · " + t("Dataset quality","数据质量报告");
+  document.querySelectorAll("[data-en]").forEach(node => node.textContent = zh ? node.dataset.zh : node.dataset.en);
+  $("lang").textContent = t("中文","English");
+  $("version").textContent = "v" + data.version;
+  $("shortid").textContent = data.id.slice(0,12);
+  $("fullid").textContent = data.id;
+  $("scorer").textContent = data.scorer.toUpperCase() + (data.threshold === null ? "" : t(" · threshold "," · 阈值 ") + data.threshold);
+  const states = {
+    family_disjoint_splits: ["Separate visual families","视觉家族独立","三个集合均有样本，未发现跨集合家族。评估前还需确认样本量。"],
+    shared_visual_families: ["Shared visual families","存在家族交叉","有 " + ready.shared_visual_families + " 个视觉家族跨集合，评估结果可能偏高。"],
+    training_only: ["Training only","仅可训练","验证集或测试集为空，当前数据不支持完整评估。"],
+    empty_release: ["No accepted rows","无接收样本","没有可供训练或评估的样本，请核对输入数据和处理原因。"],
+    no_training_split: ["Empty training split","训练集为空","训练集没有可用样本，请检查划分和筛选条件。"]
+  };
+  const state = states[ready.status], pass = ready.status === "family_disjoint_splits";
+  $("status").classList.toggle("pass",pass);
+  $("check").setAttribute("d",pass ? "M8 12l3 3 5-6" : "M12 7v6m0 2v2");
+  $("status-title").textContent = t(state[0],state[1]);
+  $("summary").textContent = t(ready.summary,state[2]);
+  $("metrics").replaceChildren();
+  for (const [key, en, cn] of [["total","Input rows","输入记录"],["accepted","Accepted","已接收"],["review","Needs review","待复核"],["rejected","Rejected","已拒绝"]]) {
+    const metric = el("div",undefined,"metric"), label = el("div"), total = key === "total";
+    const value = total ? q.total : q.statuses[key] || 0;
+    label.append(el("i",undefined,"dot "+key),t(en,cn));
+    const count = el("div",number(value),"number");
+    count.append(el("small",total ? number(q.published_unique_images)+t(" unique published"," 张交付图片") : percent(value,q.total)));
+    metric.append(label,count);
+    $("metrics").append(metric);
+  }
+  $("strategy").textContent = q.split_strategy;
+  $("splits").replaceChildren();
+  $("distribution").replaceChildren();
+  for (const [split,cn] of [["train","训练"],["validation","验证"],["test","测试"]]) {
+    const count = q.splits[split], row = el("tr"), name = el("td");
+    const label = el("div",undefined,"splitname");
+    label.append(el("i",undefined,"dot "+split),t(split,cn));
+    name.append(label);
+    row.append(name,el("td",number(count)),el("td",percent(count,q.statuses.accepted)),el("td",number(q.groups_per_split[split])),el("td",number(ready.visual_families_per_split[split])));
+    $("splits").append(row);
+    if (count) {
+      const block = el("div",undefined,split);
+      block.style.flex = String(count);
+      $("distribution").append(block);
+    }
+  }
+  const missing = ready.empty_splits;
+  const totalGroups = Object.values(q.groups_per_split).reduce((a,b)=>a+b,0);
+  $("caution").textContent = missing.length ? t("Empty splits","空集合") + " · " + missing.join(", ") :
+    totalGroups < 30 ? t("Fewer than 30 visual groups. Small holdouts can give unstable estimates.","视觉组少于 30 个，小规模留出集的评估结果容易波动。") :
+    t("Target split 80 / 10 / 10. Image families include links through excluded records.","目标比例为 80 / 10 / 10，视觉家族包含通过排除样本形成的关联。");
+  $("caution").classList.toggle("warning",!!missing.length || totalGroups < 30);
+  $("safety").replaceChildren();
+  for (const [en,cn,value] of [
+    ["Shared visual families","跨集合视觉家族",number(ready.shared_visual_families)],
+    ["Reference matches excluded","保护集命中并拦截",guard.reference ? number(guard.blocked_rows) : "—"],
+    ["Isolated / eligible","冲突隔离 / 候选样本",number(iso.isolated_rows)+" / "+number(iso.eligible_rows)],
+    ["Reassigned rows","重新划分的样本",number(iso.moved_rows)]
+  ]) {
+    const row = el("div",undefined,"safety");
+    row.append(el("span",t(en,cn)),el("b",value));
+    $("safety").append(row);
+  }
+  $("protection").textContent = guard.reference ? t("Pinned reference","已锁定参考集") : t("Within release","版本内检查");
+  $("reference").textContent = guard.reference ?
+    guard.reference.release_id.slice(0,12) + " · " + guard.reference.splits.join(" + ") + " · " +
+    Object.entries(guard.matches).map(([key,count])=>key+" "+count).join(" / ") :
+    t("No reference supplied. Use --protect to exclude known holdouts from future builds.","未指定参考集。可用 --protect 在后续构建中排除已有留出集。");
+  $("sourcecount").textContent = number(q.sources.length)+" / "+number(q.source_count);
+  $("sources").replaceChildren();
+  for (const item of q.sources) {
+    const row = el("tr");
+    row.append(el("td",item.source || t("Unknown","未知")));
+    for (const name of ["accepted","review","rejected","protected"]) row.append(el("td",number(item[name])));
+    $("sources").append(row);
+  }
+  $("reasons").replaceChildren();
+  for (const [name,value] of Object.entries(q.reasons).sort((a,b)=>b[1]-a[1])) {
+    const row = el("div",undefined,"reason");
+    row.append(el("code",name),el("b",number(value)));
+    const meter = el("div",undefined,"reasonmeter"), fill = el("div");
+    fill.style.width = percent(value,q.total);
+    meter.append(fill);
+    $("reasons").append(row,meter);
+  }
+  $("query").placeholder = t("Search ID, caption or source","搜索编号、描述或来源");
+  $("query").setAttribute("aria-label",$("query").placeholder);
+  $("mode").setAttribute("aria-label",t("Decision filter","按处理状态筛选"));
+  $("pending").textContent = number(q.statuses.review);
+  $("filter").hidden = $("instructions").hidden = !data.queue.length;
+  $("instructions").textContent = t(
+    "Showing up to 200 lowest scores. Decisions stay in this tab until you export. Rebuild with --reviews and the downloaded CSV.",
+    "此处最多展示分数最低的 200 条。决定仅暂存在当前标签页，导出 CSV 后用 --reviews 重新构建。"
+  );
+  if (data.queue.length && !Object.keys(data.previews).length)
+    $("instructions").textContent += t(" Thumbnails are off. Use --review-previews to include them."," 当前未嵌入图片。需要预览时可在构建命令中指定 --review-previews。");
+  renderQueue();
+}
+function updateExport() {
+  $("export").textContent = t("Export decisions","导出决定")+" ("+decisions.size+")";
+  $("export").disabled = !decisions.size;
+}
+function sample(item) {
+  const article = el("article",undefined,"sample");
+  const decision = decisions.get(item.sample_id);
+  if (item.preview) {
+    const image = el("img");
+    image.src = data.previews[item.preview];
+    image.alt = t("Preview for ","样本预览 ")+item.sample_id;
+    image.loading = "lazy";
+    article.append(image);
+  }
+  const body = el("div",undefined,"caption"), title = el("div",undefined,"row");
+  title.append(el("code",item.sample_id),el("span",Number(item.score).toFixed(4),"score"));
+  const caption = el("p",item.caption);
+  caption.dir = "auto";
+  body.append(title,caption,el("small",item.source + " · " + item.reason));
+  const actions = el("div",undefined,"actions");
+  for (const [action,en,cn] of [["keep","Keep","保留"],["correct","Correct","修正"],["reject","Reject","拒绝"]]) {
+    const btn = el("button",t(en,cn));
+    btn.type="button";
+    btn.dataset.action=action;
+    btn.setAttribute("aria-label",t(en,cn)+" "+item.sample_id);
+    btn.setAttribute("aria-pressed",String(!!decision && decision.action===action));
+    btn.onclick = () => {
+      const old = decisions.get(item.sample_id);
+      if (old && old.action===action) decisions.delete(item.sample_id);
+      else decisions.set(item.sample_id,{action, caption:action==="correct" ? item.caption : ""});
+      dirty = decisions.size>0;
+      // Keep the editor on screen even if the new decision changes the active filter.
+      if ($("mode").value==="all" || (action==="correct" && decisions.has(item.sample_id))) {
+        const replaced = sample(item);
+        article.replaceWith(replaced);
+        const target = replaced.querySelector("textarea") || replaced.querySelector('[data-action="'+action+'"]');
+        target.focus({preventScroll:true});
+        updateExport();
+      } else renderQueue();
+    };
+    actions.append(btn);
+  }
+  if (decision && decision.action==="correct") {
+    const text = el("textarea");
+    text.value = decision.caption;
+    text.dir = "auto";
+    text.maxLength = 32768;
+    text.setAttribute("aria-label",t("Replacement caption","新描述")+" "+item.sample_id);
+    text.oninput = () => {decision.caption=text.value;dirty=true;};
+    body.append(text);
+  }
+  article.append(body,actions);
+  return article;
+}
+function renderQueue() {
+  const query = $("query").value.trim().toLowerCase(), mode = $("mode").value;
+  const rows = data.queue.filter(item => {
+    const done=decisions.has(item.sample_id);
+    return (mode==="all" || (mode==="done")===done) &&
+      [item.sample_id,item.caption,item.source].some(s=>s.toLowerCase().includes(query));
+  });
+  page=Math.max(0,Math.min(page,Math.ceil(rows.length/perPage)-1));
+  const start=page*perPage;
+  $("queue").replaceChildren(...rows.slice(start,start+perPage).map(sample));
+  if (!rows.length) $("queue").append(el("div",data.queue.length ? t("No matching samples.","没有符合条件的样本。") : t("No pending reviews.","没有待复核的样本。"),"zero"));
+  $("range").textContent = (rows.length ? (start+1)+"–"+Math.min(start+perPage,rows.length)+" / "+number(rows.length) : "0") +
+    (data.queue.length ? t(" shown · "," 条展示 · 共 ")+number(q.statuses.review)+t(" pending at release"," 条待审") : "");
+  $("prev").disabled=page===0;
+  $("next").disabled=start+perPage>=rows.length;
+  $("prev").parentElement.hidden = rows.length<=perPage;
+  updateExport();
+}
+function exportCSV() {
+  const output = [["sample_id","sample_fingerprint","action","replacement_caption","note","text_encoding"]];
+  const quote = s=>'"'+s.replace(/"/g,'""')+'"';
+  for (const item of data.queue) {
+    const entry=decisions.get(item.sample_id);
+    if (!entry) continue;
+    const value=entry.caption.trim();
+    if (entry.action==="correct" && (!value || value===item.caption)) {
+      alert(t("Enter a revised caption or choose Keep for ","请填写不同的新描述，或选择保留 ")+item.sample_id);
+      return;
+    }
+    const protectedValue = /^['=+\-@＝＋－＠]/u.test(value) ? "'"+value : value;
+    output.push([item.sample_id,item.sample_fingerprint,entry.action,protectedValue,"","pairforge-quoted/v1"]);
+  }
+  const csv="\ufeff"+output.map(row=>row.map(quote).join(",")).join("\r\n")+"\r\n";
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const link=el("a");
+  link.href=url;
+  link.download="pairforge-"+data.id.slice(0,12)+"-reviews.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  dirty=false;
+}
+$("export").onclick=exportCSV;
+$("query").oninput=$("mode").onchange=()=>{page=0;renderQueue();};
+$("prev").onclick=()=>{page--;renderQueue();};
+$("next").onclick=()=>{page++;renderQueue();};
+$("lang").onclick=()=>{zh=!zh;overview();};
+window.addEventListener("beforeunload",event=>{if(dirty){event.preventDefault();event.returnValue="";}});
+overview();
+</script>
+</body>
+</html>

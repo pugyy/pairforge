@@ -1,4 +1,4 @@
-"""Build 20 separate image families to compare the isolation budgets."""
+"""Compare adaptive isolation and family allocation on 20 linked image families."""
 
 import argparse
 import json
@@ -31,10 +31,15 @@ def generate(folder: Path) -> Path:
             key = f"{family:02d}-{tone:02d}"
             path = f"{key}.png"
             item.resize((80, 80), Image.Resampling.NEAREST).save(folder / path)
-            rows.append({
-                "sample_id": key, "source": "generated-family-fixture",
-                "source_image_id": key, "image_path": path, "caption": f"Sample {key}",
-            })
+            rows.append(
+                {
+                    "sample_id": key,
+                    "source": "generated-family-fixture",
+                    "source_image_id": key,
+                    "image_path": path,
+                    "caption": f"Sample {key}",
+                }
+            )
     manifest = folder / "samples.jsonl"
     manifest.write_bytes(b"".join(json_bytes(row) + b"\n" for row in rows))
     return manifest
@@ -48,11 +53,21 @@ def main() -> None:
     with TemporaryDirectory() as temp:
         folder = Path(temp)
         manifest = generate(folder)
-        for rate in RATES:
-            result = build(manifest, folder / "releases-by-budget", "rules", None, 64, None,
-                           max_isolation_rate=rate)
+        for policy in (*RATES, "family"):
+            rate = policy if isinstance(policy, float) else 0.10
+            strategy = "family" if policy == "family" else "adaptive"
+            result = build(
+                manifest,
+                folder / "releases-by-budget",
+                "rules",
+                None,
+                64,
+                None,
+                max_isolation_rate=rate,
+                split_strategy=strategy,
+            )
             quality = read_json(Path(result["release"]) / "quality.json")
-            cases[str(rate)] = {
+            cases[str(policy)] = {
                 "samples_per_split": quality["splits"],
                 "isolation": quality["split_isolation"],
                 "evaluation": quality["evaluation_readiness"],

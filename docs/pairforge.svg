@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="1280" height="305" viewBox="0 0 1280 305">
+  <title id="title">PairForge</title>
+  <desc id="desc">Image and caption pairs pass through a visual quality check and emerge as three separate dataset splits.</desc>
+  <defs>
+    <linearGradient id="base" x2="1" y2=".28">
+      <stop stop-color="#0b172d"/><stop offset=".63" stop-color="#112951"/><stop offset="1" stop-color="#092036"/>
+    </linearGradient>
+    <linearGradient id="ink" y2=".7">
+      <stop stop-color="#f6fbff"/><stop offset="1" stop-color="#dce7ff"/>
+    </linearGradient>
+    <linearGradient id="pic" x2="1" y2="1">
+      <stop stop-color="#7393ff"/><stop offset="1" stop-color="#3c5fe8"/>
+    </linearGradient>
+    <linearGradient id="card" x2=".3" y2="1">
+      <stop stop-color="#263f6c"/><stop offset="1" stop-color="#152b50"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#4571ff" stop-opacity=".24"/><stop offset="1" stop-color="#2847b8" stop-opacity="0"/></radialGradient>
+    <pattern id="mesh" width="25" height="25" patternUnits="userSpaceOnUse">
+      <circle cx="2.5" cy="2.5" r="1.15" fill="#b6ceff" opacity=".23"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1280" height="305" rx="24"/></clipPath>
+    <path id="line" d="M0 0h76m-76 12h48" stroke-linecap="round" stroke-width="5"/>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="305" fill="url(#base)"/>
+    <ellipse cx="876" cy="152" rx="362" ry="304" fill="url(#glow)"/>
+    <rect x="565" width="735" height="305" fill="url(#mesh)"/>
+    <g transform="translate(63 80) scale(2.75)">
+      <path d="M3 11 18 3l15 8-15 8z" fill="#aec5ff"/>
+      <path d="m3 18 5-2.8 10 5.4 10-5.4 5 2.8-15 8z" fill="#6087ff"/>
+      <path d="m3 25 5-2.8 10 5.4 10-5.4 5 2.8-15 8z" fill="#53e6c1"/>
+    </g>
+    <g font-family="Inter, 'Segoe UI', Arial, sans-serif">
+      <text x="181" y="158" font-size="89" letter-spacing="-4.8" font-weight="700" fill="url(#ink)">PairForge</text>
+      <text x="73" y="221" font-size="29" font-weight="450" letter-spacing=".15" fill="#bdd1ef">Image–text dataset curation</text>
+    </g>
+    <g fill="none" stroke-width="2.4" stroke-linecap="round">
+      <path d="M754 92h26c47 0 30 60 75 60m-101 60h26c47 0 30-60 75-60" stroke="#86a9ff"/>
+      <path d="M951 152h26c46 0 28-79 77-79h21" stroke="#789aff"/>
+      <path d="M951 152h124" stroke="#54e5bf"/>
+      <path d="M951 152h26c46 0 28 79 77 79h21" stroke="#f9bd5c"/>
+    </g>
+    <g transform="translate(627 43)">
+      <rect x="0" y="0" width="135" height="99" rx="14" stroke="#7197f1" stroke-width="1.6" fill="url(#card)"/>
+      <rect x="12" y="12" width="111" height="75" rx="7" fill="url(#pic)"/>
+      <circle cx="94" cy="34" r="11" fill="#ffdd90"/>
+      <path d="m12 72 34-31 26 23 15-12 36 25v3q0 7-7 7H19q-7 0-7-7z" fill="#dfebff"/>
+      <path d="m29 87 31-23 12 8 20-14 31 20v2q0 7-7 7z" fill="#9ad4f7"/>
+    </g>
+    <g transform="translate(627 176)">
+      <rect width="135" height="71" rx="14" stroke="#758edd" stroke-width="1.6" fill="url(#card)"/>
+      <g stroke="#c5d7ff" stroke-width="5" stroke-linecap="round">
+        <path d="M19 21h97M19 36h64M19 51h76"/><path d="M94 36h20" stroke="#68e4c7"/>
+      </g>
+    </g>
+    <g transform="translate(897 152)">
+      <circle r="66" fill="#213f75" stroke="#6388d8" opacity=".48"/>
+      <circle r="53" fill="#142c55" stroke="#8aabff" stroke-width="2"/>
+      <path d="M0-31 26-20v16q0 23-26 35-26-12-26-35v-16z" fill="#143e54" stroke="#52e3c0" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="m-12-1 9 9L13-9" fill="none" stroke="#77f0d1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(1065 41)" font-family="Consolas, 'Liberation Mono', monospace" font-size="15" font-weight="600">
+      <g>
+        <rect width="156" height="64" rx="12" fill="#1b3766" stroke="#749aff" stroke-width="1.5"/>
+        <g fill="#94b0ff"><rect x="16" y="18" width="25" height="5" rx="2.5"/><rect x="16" y="29" width="25" height="5" rx="2.5"/><rect x="16" y="40" width="25" height="5" rx="2.5"/></g>
+        <text x="53" y="37" fill="#d5e3ff">train</text>
+      </g>
+      <g transform="translate(0 79)">
+        <rect width="156" height="64" rx="12" fill="#103d47" stroke="#4dd2b1" stroke-width="1.5"/>
+        <g fill="#70e1c6"><rect x="16" y="23" width="25" height="5" rx="2.5"/><rect x="16" y="35" width="25" height="5" rx="2.5"/></g>
+        <text x="53" y="37" fill="#b4f8e5">validation</text>
+      </g>
+      <g transform="translate(0 158)">
+        <rect width="156" height="64" rx="12" fill="#3c3540" stroke="#edb869" stroke-width="1.5"/>
+        <rect x="16" y="29" width="25" height="5" rx="2.5" fill="#ffca78"/>
+        <text x="53" y="37" fill="#ffe1aa">test</text>
+      </g>
+    </g>
+  </g>
+</svg>

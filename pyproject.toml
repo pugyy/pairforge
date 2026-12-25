@@ -4,13 +4,19 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pairforge"
-version = "1.7.3"
-description = "Build auditable image-text dataset releases"
+version = "2.0.0"
+description = "Image-text dataset curation with holdout protection, incremental CLIP scoring and verified Parquet releases"
+keywords = ["multimodal", "dataset-curation", "vision-language", "clip", "parquet"]
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.14"
-dependencies = ["Pillow>=11.1,<13", "pyarrow>=19,<26", "duckdb>=1.2,<2", "numpy>=2,<3"]
+dependencies = ["Pillow>=11.1,<13", "pyarrow>=19,<26", "numpy>=2,<3"]
+
+[project.urls]
+Repository = "https://github.com/pugyy/pairforge"
+Documentation = "https://github.com/pugyy/pairforge#readme"
+Issues = "https://github.com/pugyy/pairforge/issues"
 
 [project.optional-dependencies]
 clip = ["torch>=2.6,<3", "transformers>=4.50,<5"]
@@ -25,6 +31,12 @@ pairforge = "pairforge.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pairforge"]
 
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/pairforge", "/docs", "/examples", "/tests", "/README.md",
+    "/README.zh-CN.md", "/LICENSE", "/pyproject.toml", "/uv.lock",
+]
+
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
 
@@ -35,6 +47,7 @@ explicit = true
 
 
 [tool.ruff]
+line-length = 110
 target-version = "py311"
 src = ["src"]
 
@@ -53,7 +66,7 @@ source = ["pairforge"]
 patch = ["subprocess", "_exit"]
 
 [tool.coverage.report]
-fail_under = 70
+fail_under = 78
 show_missing = true
 
 [tool.coverage.paths]

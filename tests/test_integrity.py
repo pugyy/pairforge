@@ -1,4 +1,5 @@
 """Regression tests for the dataset integrity audit."""
+
 import csv
 import json
 import warnings
@@ -42,7 +43,10 @@ def test_transcodes_stay_together_and_invalid_row_does_not_reserve_id(tmp_path):
     assert candidate["pixel_sha256"] == variants[1]["pixel_sha256"] != variants[2]["pixel_sha256"]
     assert {row["image_group_id"] for row in [candidate, *variants[1:]]} == {candidate["image_group_id"]}
     assert {row["split"] for row in [candidate, *variants[1:]]} == {candidate["split"]}
-    assert next(row for row in result if row["sample_id"] == "blue-good")["image_group_id"] != candidate["image_group_id"]
+    assert (
+        next(row for row in result if row["sample_id"] == "blue-good")["image_group_id"]
+        != candidate["image_group_id"]
+    )
 
 
 def test_verify_checks_training_fields_and_trusted_manifest(tmp_path):
@@ -72,7 +76,7 @@ def test_accepted_sample_can_be_retracted_and_fixture_cache_is_executor_agnostic
     manifest = make_demo(root)
     target = tmp_path / "out"
     scores = root / "fixture_scores.json"
-    original = pipeline.build(manifest, target, "fixture", .2, 3, scores)
+    original = pipeline.build(manifest, target, "fixture", 0.2, 3, scores)
     exported = export_review_release(Path(original["release"]), ["red-1"]).decode("utf-8-sig")
     reader = csv.DictReader(StringIO(exported))
     row = next(reader)
@@ -89,8 +93,9 @@ def test_accepted_sample_can_be_retracted_and_fixture_cache_is_executor_agnostic
 
     monkeypatch.setattr(pipeline, "with_ray", never_run)
     monkeypatch.setattr(pipeline, "version", lambda _: "test")
-    revised = pipeline.build(manifest, target, "fixture", .2, 3, scores,
-                             reviews_path=decision_path, executor="ray", workers=2)
+    revised = pipeline.build(
+        manifest, target, "fixture", 0.2, 3, scores, reviews_path=decision_path, executor="ray", workers=2
+    )
     assert revised["score_cache_id"] == original["score_cache_id"]
     assert revised["rows_scored_this_run"] == 0 and revised["reviews_applied"] == 1
     assert pipeline.verify(Path(revised["release"]))["published_rows"] == 6
@@ -107,8 +112,15 @@ def test_image_limit_is_checked_before_signature_and_recorded(tmp_path, monkeypa
     for sample_id, size, color in samples:
         filename = f"{sample_id}.png"
         Image.new("RGB", size, color).save(root / filename)
-        entries.append({"sample_id": sample_id, "source": "fixture", "source_image_id": sample_id,
-                        "image_path": filename, "caption": color})
+        entries.append(
+            {
+                "sample_id": sample_id,
+                "source": "fixture",
+                "source_image_id": sample_id,
+                "image_path": filename,
+                "caption": color,
+            }
+        )
     manifest = root / "samples.jsonl"
     manifest.write_bytes(b"".join(pipeline.json_bytes(entry) + b"\n" for entry in entries))
 
@@ -126,7 +138,8 @@ def test_image_limit_is_checked_before_signature_and_recorded(tmp_path, monkeypa
     assert signed == [(10, 10)]
     audit = load_audit(release)
     assert [(row["sample_id"], row["reason"]) for row in audit] == [
-        ("within", "passed"), ("over", "image_too_large"),
+        ("within", "passed"),
+        ("over", "image_too_large"),
     ]
     assert pipeline.read_json(release / "manifest.json")["config"]["max_image_pixels"] == 100
     assert [(row["image_width"], row["image_height"]) for row in audit] == [(10, 10), (10, 11)]
@@ -147,16 +160,36 @@ def test_image_limit_is_checked_before_signature_and_recorded(tmp_path, monkeypa
     assert pipeline.verify(Path(relaxed["release"]))["published_rows"] == 2
 
 
-@pytest.mark.parametrize(("record", "message"), [
-    (None, "expected an object"),
-    ({"status": "rejected", "sample_id": [], "split": None}, "sample_id"),
-    ({"status": "accepted", "sample_id": None, "split": "train"}, "require a sample_id"),
-    ({"status": "review", "sample_id": "sample", "split": "unknown"}, "invalid split"),
-    ({"status": "rejected", "sample_id": "sample", "split": None, "reason": "image_decode_failed",
-      "image_sha256": "bad"}, "image_sha256"),
-    ({"status": "rejected", "sample_id": "sample", "split": None, "reason": "image_too_large",
-      "image_width": 20, "score": None}, "image dimensions"),
-])
+@pytest.mark.parametrize(
+    ("record", "message"),
+    [
+        (None, "expected an object"),
+        ({"status": "rejected", "sample_id": [], "split": None}, "sample_id"),
+        ({"status": "accepted", "sample_id": None, "split": "train"}, "require a sample_id"),
+        ({"status": "review", "sample_id": "sample", "split": "unknown"}, "invalid split"),
+        (
+            {
+                "status": "rejected",
+                "sample_id": "sample",
+                "split": None,
+                "reason": "image_decode_failed",
+                "image_sha256": "bad",
+            },
+            "image_sha256",
+        ),
+        (
+            {
+                "status": "rejected",
+                "sample_id": "sample",
+                "split": None,
+                "reason": "image_too_large",
+                "image_width": 20,
+                "score": None,
+            },
+            "image dimensions",
+        ),
+    ],
+)
 def test_read_audit_rejects_invalid_records(tmp_path, record, message):
     audit = tmp_path / "audit.jsonl"
     valid = {"status": "rejected", "sample_id": None, "split": None, "reason": "invalid_json", "score": None}
@@ -180,10 +213,18 @@ def test_ingest_honors_pillow_warning_as_error(tmp_path, monkeypatch):
     image_path = tmp_path / "sample.png"
     Image.new("RGB", (10, 10)).save(image_path)
     manifest = tmp_path / "samples.jsonl"
-    manifest.write_bytes(pipeline.json_bytes({
-        "sample_id": "sample", "source": "fixture", "source_image_id": "sample",
-        "image_path": image_path.name, "caption": "Test image",
-    }) + b"\n")
+    manifest.write_bytes(
+        pipeline.json_bytes(
+            {
+                "sample_id": "sample",
+                "source": "fixture",
+                "source_image_id": "sample",
+                "image_path": image_path.name,
+                "caption": "Test image",
+            }
+        )
+        + b"\n"
+    )
 
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 80)
     with warnings.catch_warnings():
@@ -198,6 +239,7 @@ def test_diff_prefers_the_published_row_when_an_id_occurs_twice(tmp_path, monkey
     accepted = {"sample_id": "example", "status": "accepted", "sample_fingerprint": "present"}
     rejected = {"sample_id": "example", "status": "rejected", "sample_fingerprint": "present"}
     audit = {before: [accepted], after: [accepted, rejected]}
+
     def verified(release):
         return {"release_id": release.name, "audit_rows": len(audit[release])}, audit[release]
 
@@ -234,3 +276,128 @@ def test_diff_counts_invalid_input_without_creating_a_sample_id(tmp_path):
     diff = reporting.diff_releases(before, after)
     assert diff["audit_row_count"] == {"before": 12, "after": 13}
     assert diff["added"] == diff["removed"] == diff["changed"] == []
+
+
+def test_limits_bad_encoding_and_path_validation_are_per_line(tmp_path):
+    source = {
+        "sample_id": "one",
+        "source": "test",
+        "source_image_id": "1",
+        "image_path": "one.png",
+        "caption": "a\u2028b",
+    }
+    Image.new("RGB", (3, 5), "cyan").save(tmp_path / "one.png")
+    path = tmp_path / "input.jsonl"
+    bad = [
+        b"\x80",
+        b'{"caption":"A", "caption":"B"}',
+        b" " * 1_100_000,
+        b'{"caption":"\\ud800"}',
+        b'{"image_path":"a\\u0000b"}',
+        *[
+            pipeline.json_bytes({**source, "image_path": name})
+            for name in ("../outside.jpg", "C:/image.jpg", "//server/file", "one.png:stream", "NUL")
+        ],
+        pipeline.json_bytes(source),
+    ]
+    path.write_bytes(b"\xef\xbb\xbf" + b"\r\n".join(bad))
+    rows, checksum = pipeline.ingest(path)
+    assert checksum == pipeline.digest_file(path)
+    assert [r["reason"] for r in rows] == [
+        "invalid_utf8",
+        "invalid_json",
+        "record_too_large",
+        "invalid_text",
+        "invalid_text",
+        *(["path_outside_input_directory"] * 5),
+        None,
+    ]
+    assert rows[-1]["line"] == len(bad) and rows[-1]["caption"] == "a\u2028b"
+    release = Path(pipeline.build(path, tmp_path / "out")["release"])
+    assert pipeline.verify(release, deep=True)["published_rows"] == 1
+    assert pipeline.ingest(path, max_image_bytes=1)[0][-1]["reason"] == "image_byte_limit"
+
+
+def test_oriented_dimensions_and_multiframe_rejection(tmp_path):
+    from pairforge.images import display_rgb, signature
+
+    path = tmp_path / "samples.jsonl"
+    with Image.new("RGB", (5, 8), "blue") as image:
+        exif = Image.Exif()
+        exif[274] = 6
+        image.save(tmp_path / "rotated.jpg", exif=exif)
+        image.save(tmp_path / "anim.gif", save_all=True, append_images=[Image.new("RGB", (5, 8), "red")])
+    with Image.open(tmp_path / "rotated.jpg") as raw, display_rgb(raw) as rgb:
+        assert rgb.size == (8, 5)
+        assert signature(raw) == signature(rgb)
+    path.write_bytes(
+        b"".join(
+            pipeline.json_bytes(
+                {
+                    "sample_id": file,
+                    "source": "test",
+                    "source_image_id": file,
+                    "image_path": file,
+                    "caption": "image",
+                }
+            )
+            + b"\n"
+            for file in ("rotated.jpg", "anim.gif")
+        )
+    )
+    release = Path(pipeline.build(path, tmp_path / "out")["release"])
+    assert pipeline.verify(release, deep=True)["decoded_images"] == 1
+    first, second = pipeline.read_audit(release)
+    assert (first["image_width"], first["image_height"]) == (8, 5)
+    assert second["reason"] == "multiple_frames"
+
+
+def test_corrupt_manifest_field_types_have_actionable_errors(tmp_path):
+    root = tmp_path / "release"
+    root.mkdir()
+    path = root / "manifest.json"
+    for value in [None, [], {"config": None}, {"config": {}, "sha256": []}]:
+        path.write_bytes(pipeline.json_bytes(value))
+        with pytest.raises(ValueError, match="manifest"):
+            pipeline.verify(root)
+
+
+def test_diff_detects_renamed_holdout_pixels(tmp_path, monkeypatch):
+    old, new = tmp_path / "old", tmp_path / "new"
+    records = {
+        old: [{"sample_id": "held", "status": "accepted", "split": "test", "pixel_sha256": "a" * 64}],
+        new: [{"sample_id": "renamed", "status": "accepted", "split": "train", "pixel_sha256": "a" * 64}],
+    }
+
+    def verified(path):
+        return {"release_id": path.name, "audit_rows": len(records[path])}, records[path]
+
+    monkeypatch.setattr(reporting, "verify_with_audit", verified)
+    changes = reporting.diff_releases(old, new)
+    assert changes["holdout_to_train"] == []
+    assert changes["holdout_overlap"] == [
+        {"sample_id": "renamed", "prior_sample_id": "held", "matched_by": "pixel_sha256"}
+    ]
+
+
+def test_cache_hit_and_cold_header_rejection_are_identical_for_exif(tmp_path):
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (8, 6), "red").save(tmp_path / "pic.jpg", exif=exif)
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_bytes(
+        pipeline.json_bytes(
+            {
+                "sample_id": "s",
+                "source": "test",
+                "source_image_id": "i",
+                "image_path": "pic.jpg",
+                "caption": "x",
+            }
+        )
+    )
+    pipeline.build(manifest, tmp_path / "warm")
+    warm = pipeline.build(manifest, tmp_path / "warm", max_image_pixels=40)
+    cold = pipeline.build(manifest, tmp_path / "cold", max_image_pixels=40)
+    assert warm["manifest_sha256"] == cold["manifest_sha256"]
+    assert warm["statuses"] == {"rejected": 1}

@@ -41,15 +41,49 @@ class VisualGrouping:
     initially_blocked: set[str]
 
 
-def signature(image: Image.Image) -> ImageSignature:
-    with ImageOps.exif_transpose(image).convert("RGBA") as rgba:
-        width, height = rgba.size
-        pixel_hash = hashlib.sha256(f"{width}x{height}|RGBA|".encode())
-        pixel_hash.update(rgba.tobytes())
-        with Image.new("RGB", rgba.size, "white") as background:
+def display_rgb(image: Image.Image) -> Image.Image:
+    """Return an independent, EXIF-oriented RGB frame on a white background."""
+    image.load()
+    oriented = ImageOps.exif_transpose(image) if image.getexif().get(274, 1) != 1 else image
+    try:
+        if "A" not in oriented.getbands() and "transparency" not in oriented.info:
+            return oriented.convert("RGB")
+        with oriented.convert("RGBA") as rgba:
+            background = Image.new("RGB", rgba.size, "white")
             background.paste(rgba, mask=rgba.getchannel("A"))
+            return background
+    finally:
+        if oriented is not image:
+            oriented.close()
+
+
+def signature(image: Image.Image) -> ImageSignature:
+    # Hash rows in stripes. Avoid a full RGBA copy plus its full byte string
+    # for common opaque RGB photographs. Orientation is part of display identity.
+    image.load()
+    oriented = ImageOps.exif_transpose(image) if image.getexif().get(274, 1) != 1 else image
+    try:
+        width, height = oriented.size
+        pixel_hash = hashlib.sha256(f"{width}x{height}|RGBA|".encode())
+        step = max(1, 262144 // width)
+        for top in range(0, height, step):
+            with oriented.crop((0, top, width, min(height, top + step))) as stripe:
+                with stripe.convert("RGBA") as rgba:
+                    pixel_hash.update(rgba.tobytes())
+        if oriented.mode == "RGB" and "transparency" not in oriented.info:
+            background = oriented
+        else:
+            background = display_rgb(oriented)
+        try:
             thumb = background.resize((16, 16), Image.Resampling.BOX).tobytes()
-            reduced = background.convert("L").resize((9, 8), Image.Resampling.LANCZOS).tobytes()
+            with background.convert("L") as gray:
+                reduced = gray.resize((9, 8), Image.Resampling.LANCZOS).tobytes()
+        finally:
+            if background is not oriented:
+                background.close()
+    finally:
+        if oriented is not image:
+            oriented.close()
     bits = 0
     for y in range(8):
         for x in range(8):
@@ -75,9 +109,7 @@ def near_duplicate(left: ImageSignature, right: ImageSignature) -> bool:
     if sum(deltas) > COLOR_L1_LIMIT:
         return False
     # A strongly recolored small object can hide behind a mostly white background.
-    return sum(max(deltas[i:i + 3]) > LOCAL_DELTA for i in range(0, len(deltas), 3)) <= LOCAL_LIMIT
-
-
+    return sum(max(deltas[i : i + 3]) > LOCAL_DELTA for i in range(0, len(deltas), 3)) <= LOCAL_LIMIT
 
 
 def sparse_band_neighbors(keys, ordered, bands, neighbors):
@@ -94,6 +126,7 @@ def sparse_band_neighbors(keys, ordered, bands, neighbors):
                     neighbors[keys[index]].add(keys[other])
                     neighbors[keys[other]].add(keys[index])
     return neighbors
+
 
 def visual_neighbors(signatures: dict[str, ImageSignature]) -> dict[str, set[str]]:
     """Exact candidate filtering with dHash bands and safe central color ranges."""
@@ -123,8 +156,7 @@ def visual_neighbors(signatures: dict[str, ImageSignature]) -> dict[str, set[str
     order = np.argsort(median, axis=0)
     values = np.take_along_axis(median, order, axis=0)
     lo = np.column_stack([np.searchsorted(values[:, c], lower[:, c]) for c in range(3)])
-    hi = np.column_stack([np.searchsorted(values[:, c], upper[:, c], side="right")
-                          for c in range(3)])
+    hi = np.column_stack([np.searchsorted(values[:, c], upper[:, c], side="right") for c in range(3)])
     color_axis = np.argmin(hi - lo, axis=1)
     hashes = np.array([item.difference_hash for item in ordered], dtype=np.uint64)
     widths = np.array([item.width for item in ordered], dtype=np.int64)
@@ -138,15 +170,15 @@ def visual_neighbors(signatures: dict[str, ImageSignature]) -> dict[str, set[str
         buckets = [bands[band] for band in item_bands]
         axis = int(color_axis[index])
         if hi[index, axis] - lo[index, axis] < sum(map(len, buckets)):
-            candidates = order[lo[index, axis]:hi[index, axis], axis]
+            candidates = order[lo[index, axis] : hi[index, axis], axis]
             candidates = candidates[candidates < index]
         else:
             candidates = np.array(sorted({other for bucket in buckets for other in bucket}), dtype=np.intp)
 
         if candidates.size:
             eligible = np.all(
-                (median[candidates] >= lower[index])
-                & (median[candidates] <= upper[index]), axis=1,
+                (median[candidates] >= lower[index]) & (median[candidates] <= upper[index]),
+                axis=1,
             )
             eligible &= np.bitwise_count(hashes[candidates] ^ hashes[index]) <= DISTANCE
             left, right = widths[index] * heights[candidates], widths[candidates] * heights[index]
@@ -154,12 +186,14 @@ def visual_neighbors(signatures: dict[str, ImageSignature]) -> dict[str, set[str
             candidates = candidates[eligible]
 
         for start in range(0, candidates.size, 192):
-            chunk = candidates[start:start + 192]
+            chunk = candidates[start : start + 192]
             chunk = chunk[np.abs(blocks[chunk] - blocks[index]).sum(axis=1) <= COLOR_L1_LIMIT]
             if not chunk.size:
                 continue
             deltas = np.abs(thumb[chunk] - thumb[index])
-            valid = (deltas.sum(axis=(1, 2, 3)) <= COLOR_L1_LIMIT) & ((deltas.max(axis=3) > LOCAL_DELTA).sum(axis=(1, 2)) <= LOCAL_LIMIT)
+            valid = (deltas.sum(axis=(1, 2, 3)) <= COLOR_L1_LIMIT) & (
+                (deltas.max(axis=3) > LOCAL_DELTA).sum(axis=(1, 2)) <= LOCAL_LIMIT
+            )
             for other in chunk[valid].tolist():
                 neighbors[keys[index]].add(keys[other])
                 neighbors[keys[other]].add(keys[index])
@@ -172,16 +206,21 @@ def group_signatures(
     signatures: dict[str, ImageSignature],
     weights: dict[str, int] | None = None,
     max_isolation_rate: float = DEFAULT_MAX_ISOLATION_RATE,
+    *,
+    direct: dict[str, set[str]] | None = None,
 ) -> VisualGrouping:
     """Join only directly compatible groups and apply the shared isolation budget."""
     if not 0 <= max_isolation_rate <= 1:
         raise ValueError("Maximum isolation rate must be in [0, 1].")
-    direct = visual_neighbors(signatures)
+    if direct is None:
+        direct = visual_neighbors(signatures)
     groups: dict[str, str] = {}
     memberships: dict[str, set[str]] = {}
     for key in sorted(direct):
-        choices = sorted({groups[other] for other in direct[key] if other in groups},
-                         key=lambda group: (-len(memberships[group]), group))
+        choices = sorted(
+            {groups[other] for other in direct[key] if other in groups},
+            key=lambda group: (-len(memberships[group]), group),
+        )
         anchor = next((group for group in choices if memberships[group] <= direct[key]), key)
         groups[key] = anchor
         memberships.setdefault(anchor, set()).add(key)
@@ -193,6 +232,18 @@ def group_signatures(
         across_groups[key] = {other for other in related if groups[other] != anchor}
         neighbors[anchor].update(groups[other] for other in across_groups[key])
 
+    return place_groups(groups, neighbors, memberships, across_groups, weights, max_isolation_rate)
+
+
+def place_groups(
+    groups: dict[str, str],
+    neighbors: dict[str, set[str]],
+    memberships: dict[str, set[str]],
+    across_groups: dict[str, set[str]],
+    weights: dict[str, int] | None,
+    max_isolation_rate: float,
+) -> VisualGrouping:
+    """Replay split decisions from compact groups and the audited cross-group edges."""
     # Preserve test first, then validation. Isolate only the actual lower-priority
     # images with a direct near-duplicate in a retained higher-priority split.
     retained: dict[str, str] = {}
@@ -202,16 +253,21 @@ def group_signatures(
         for key, anchor in groups.items():
             if group_splits[anchor] != split:
                 continue
-            conflict = next((other for other in sorted(across_groups[key])
-                             if other in retained and retained[other] != split), None)
+            conflict = next(
+                (
+                    other
+                    for other in sorted(across_groups[key])
+                    if other in retained and retained[other] != split
+                ),
+                None,
+            )
             if conflict is None:
                 retained[key] = split
             else:
                 blocked_by[key] = conflict
     initial = set(blocked_by)
     counts = {key: 1 for key in groups} if weights is None else weights
-    retain_within_budget(groups, neighbors, memberships, group_splits,
-                         blocked_by, counts, max_isolation_rate)
+    retain_within_budget(groups, neighbors, memberships, group_splits, blocked_by, counts, max_isolation_rate)
     return VisualGrouping(groups, neighbors, across_groups, blocked_by, group_splits, initial)
 
 
@@ -226,7 +282,11 @@ def retain_within_budget(
 ) -> None:
     """Reassign high-loss connected families together until the row budget is met."""
     remaining = sum(weights.get(key, 0) for key in blocked_by)
-    budget = int(sum(weights.values()) * rate)
+    total = sum(weights.values())
+    budget = int(total * rate)
+    # Correct a rounding loss when rate * total falls just below an integer.
+    if total and (budget + 1) / total <= rate:
+        budget += 1
     if remaining <= budget:
         return
 
@@ -262,7 +322,6 @@ def retain_within_budget(
         remaining -= loss
         if remaining <= budget:
             break
-
 
 
 def select_split(group: str) -> str:

@@ -1,4 +1,5 @@
 """Download a pinned SugarCrepe slice and measure caption screening."""
+
 import json
 import math
 import random
@@ -10,7 +11,7 @@ from statistics import mean, quantiles
 from typing import Any
 from urllib.request import urlopen
 
-from .pipeline import digest, json_bytes, read_audit, read_json, verify, write_atomic
+from .pipeline import digest, json_bytes, read_json, verify_with_audit, write_atomic
 
 REVISION = "0047054b243992f0fad63d6f64f7544862daf846"
 CAPTIONS = f"https://raw.githubusercontent.com/RAIVNLab/sugar-crepe/{REVISION}/data/replace_obj.json"
@@ -37,16 +38,25 @@ def fetch_bytes(url: str) -> bytes:
 
 
 def fetch_benchmark(target: Path, pairs: int, seed: int) -> dict[str, str | int]:
+    if type(pairs) is not int or not 4 <= pairs <= 500:
+        raise ValueError("Select between 4 and 500 distinct benchmark pairs.")
     target.mkdir(parents=True, exist_ok=True)
     images = target / "images"
     images.mkdir(exist_ok=True)
     source_bytes = fetch_bytes(CAPTIONS)
     entries = json.loads(source_bytes)
+    if not isinstance(entries, dict) or not all(isinstance(key, str) and key.isdecimal() for key in entries):
+        raise ValueError("Malformed benchmark caption index.")
     pool = sorted(entries.items(), key=lambda item: int(item[0]))
     rng = random.Random(seed)
     rng.shuffle(pool)
     chosen: dict[str, tuple[str, dict[str, Any]]] = {}
     for key, item in pool:
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(key), str) and item[key].strip()
+            for key in ("filename", "caption", "negative_caption")
+        ):
+            raise ValueError("Incomplete image or caption in benchmark.")
         filename = item["filename"]
         if not re.fullmatch(r"\d{12}\.jpg", filename):
             raise ValueError("Unexpected COCO filename from benchmark.")
@@ -81,26 +91,45 @@ def fetch_benchmark(target: Path, pairs: int, seed: int) -> dict[str, str | int]
     manifest_rows = []
     labels = {}
     for filename, (key, item) in chosen.items():
-        for field, suffix, mismatch in (("caption", "match", False),
-                                        ("negative_caption", "mismatch", True)):
+        for field, suffix, mismatch in (("caption", "match", False), ("negative_caption", "mismatch", True)):
             sample_id = f"replace-obj-{key}-{suffix}"
-            manifest_rows.append({
-                "sample_id": sample_id, "source": "sugarcrepe-replace-obj",
-                "source_image_id": filename, "image_path": f"images/{filename}",
-                "caption": item[field],
-            })
-            labels[sample_id] = {"image": filename, "mismatch": mismatch,
-                                 "image_sha256": image_hashes[filename]}
+            manifest_rows.append(
+                {
+                    "sample_id": sample_id,
+                    "source": "sugarcrepe-replace-obj",
+                    "source_image_id": filename,
+                    "image_path": f"images/{filename}",
+                    "caption": item[field],
+                }
+            )
+            labels[sample_id] = {
+                "image": filename,
+                "mismatch": mismatch,
+                "image_sha256": image_hashes[filename],
+            }
     manifest_path = target / "samples.jsonl"
     write_atomic(manifest_path, b"".join(json_bytes(row) + b"\n" for row in manifest_rows))
-    write_atomic(target / "benchmark.json", json_bytes({
-        "benchmark": "SugarCrepe/replace_obj", "source_url": CAPTIONS,
-        "source_sha256": digest(source_bytes), "image_source": IMAGES,
-        "pairs": pairs, "seed": seed, "labels": labels,
-        "input_sha256": digest(manifest_path.read_bytes()),
-    }))
-    return {"manifest": str(manifest_path), "labels": str(target / "benchmark.json"),
-            "pairs": pairs, "samples": len(manifest_rows)}
+    write_atomic(
+        target / "benchmark.json",
+        json_bytes(
+            {
+                "benchmark": "SugarCrepe/replace_obj",
+                "source_url": CAPTIONS,
+                "source_sha256": digest(source_bytes),
+                "image_source": IMAGES,
+                "pairs": pairs,
+                "seed": seed,
+                "labels": labels,
+                "input_sha256": digest(manifest_path.read_bytes()),
+            }
+        ),
+    )
+    return {
+        "manifest": str(manifest_path),
+        "labels": str(target / "benchmark.json"),
+        "pairs": pairs,
+        "samples": len(manifest_rows),
+    }
 
 
 def confusion(rows: list[ScoredSample], threshold: float) -> dict[str, int | float]:
@@ -109,13 +138,15 @@ def confusion(rows: list[ScoredSample], threshold: float) -> dict[str, int | flo
     false_negative = sum(score >= threshold and bad for _, score, bad in rows)
     true_negative = len(rows) - true_positive - false_positive - false_negative
     denominator = 2 * true_positive + false_positive + false_negative
-    return dict(tp=true_positive, fp=false_positive, fn=false_negative, tn=true_negative,
-                precision=true_positive / (true_positive + false_positive)
-                if true_positive + false_positive else 0,
-                recall=true_positive / (true_positive + false_negative)
-                if true_positive + false_negative else 0,
-                f1=(2 * true_positive / denominator) if denominator else 0)
-
+    return dict(
+        tp=true_positive,
+        fp=false_positive,
+        fn=false_negative,
+        tn=true_negative,
+        precision=true_positive / (true_positive + false_positive) if true_positive + false_positive else 0,
+        recall=true_positive / (true_positive + false_negative) if true_positive + false_negative else 0,
+        f1=(2 * true_positive / denominator) if denominator else 0,
+    )
 
 
 def wilson95(successes: int | float, count: int | float) -> list[float] | None:
@@ -132,19 +163,24 @@ def wilson95(successes: int | float, count: int | float) -> list[float] | None:
 def random_tail(found: int, budget: int, positives: int, total: int) -> float:
     low = max(found, budget - (total - positives))
     high = min(positives, budget)
-    return sum(math.comb(positives, n) * math.comb(total - positives, budget - n)
-               for n in range(low, high + 1)) / math.comb(total, budget)
-
+    return sum(
+        math.comb(positives, n) * math.comb(total - positives, budget - n) for n in range(low, high + 1)
+    ) / math.comb(total, budget)
 
 
 def grouped_precision_interval(
-    groups: list[list[ScoredSample]], threshold: float, seed: int, trials: int = 2000,
+    groups: list[list[ScoredSample]],
+    threshold: float,
+    seed: int,
+    trials: int = 2000,
 ) -> dict[str, Any]:
     """Resample complete image groups to preserve within-image dependence."""
     rng = random.Random(seed)
     counts = [
-        (sum(score < threshold and bad for _, score, bad in group),
-         sum(score < threshold for _, score, _ in group))
+        (
+            sum(score < threshold and bad for _, score, bad in group),
+            sum(score < threshold for _, score, _ in group),
+        )
         for group in groups
     ]
     all_samples = []
@@ -160,9 +196,9 @@ def grouped_precision_interval(
     return {"estimate_interval": bounds, "resamples": trials, "valid_resamples": len(all_samples)}
 
 
-
 def evaluation_groups(
-    images_by_group: dict[str, set[str]], edges: dict[str, set[str]],
+    images_by_group: dict[str, set[str]],
+    edges: dict[str, set[str]],
 ) -> dict[str, set[str]]:
     """Keep neighboring compact groups together for calibration versus holdout."""
     merged: dict[str, set[str]] = {}
@@ -184,8 +220,18 @@ def evaluation_groups(
 
 
 def evaluate(release: Path, label_path: Path, budget: int, seed: int) -> dict[str, Any]:
-    verify(release)
+    _, audit = verify_with_audit(release)
     labels = read_json(label_path)
+    if (
+        not isinstance(labels, dict)
+        or not isinstance(labels.get("labels"), dict)
+        or not isinstance(labels.get("benchmark"), str)
+        or type(labels.get("seed")) is not int
+        or not isinstance(labels.get("input_sha256"), str)
+    ):
+        raise ValueError("Malformed benchmark labels. Use the benchmark.json generated with this dataset.")
+    if type(budget) is not int or type(seed) is not int:
+        raise ValueError("Budget and seed must be integers.")
     manifest = read_json(release / "manifest.json")
     if manifest["config"]["scorer"] != "clip" or "reviews_sha256" in manifest["config"]:
         raise ValueError("Benchmark evaluation requires an untouched CLIP scoring release.")
@@ -196,12 +242,14 @@ def evaluate(release: Path, label_path: Path, budget: int, seed: int) -> dict[st
     visual_edges: dict[str, set[str]] = defaultdict(set)
     declared = labels["labels"]
     seen = set()
-    for row in read_audit(release, manifest["config"]):
+    for row in audit:
         label = declared.get(row["sample_id"])
-        if label is None or row["sample_id"] in seen or row["score"] is None:
+        if not isinstance(label, dict) or row["sample_id"] in seen or row["score"] is None:
             raise ValueError("Benchmark requires exactly one model score for each labeled row.")
         actual_hash = row["image_sha256"]
-        if label["image_sha256"] != actual_hash or label["image"] != row["source_image_id"]:
+        if type(label.get("mismatch")) is not bool:
+            raise ValueError("Each mismatch label must be a boolean.")
+        if label.get("image_sha256") != actual_hash or label.get("image") != row["source_image_id"]:
             raise ValueError("Benchmark image does not match its labels.")
         by_hash[actual_hash].append((row["sample_id"], row["score"], label["mismatch"]))
         group = row.get("image_group_id") or actual_hash
@@ -210,8 +258,7 @@ def evaluate(release: Path, label_path: Path, budget: int, seed: int) -> dict[st
         seen.add(row["sample_id"])
     if seen != declared.keys() or len(by_hash) < 4:
         raise ValueError("Benchmark requires at least four labeled image groups.")
-    if any(len(group) != 2 or {row[2] for row in group} != {True, False}
-           for group in by_hash.values()):
+    if any(len(group) != 2 or {row[2] for row in group} != {True, False} for group in by_hash.values()):
         raise ValueError("Each benchmark group needs one match and one mismatch.")
 
     rng = random.Random(seed)
@@ -227,24 +274,25 @@ def evaluate(release: Path, label_path: Path, budget: int, seed: int) -> dict[st
     testing = [row for key in test_keys for row in by_hash[key]]
     if not 1 <= budget <= len(testing):
         raise ValueError(f"Review budget must be in [1, {len(testing)}].")
-    thresholds = sorted({-1.0, *(min(1.0, math.nextafter(score, math.inf))
-                                 for _, score, _ in calibration)})
+    thresholds = sorted({-1.0, *(min(1.0, math.nextafter(score, math.inf)) for _, score, _ in calibration)})
     threshold = max(thresholds, key=lambda value: (confusion(calibration, value)["f1"], -value))
     low_scores = sorted(testing, key=lambda row: (row[1], row[0]))[:budget]
     baseline = [sum(row[2] for row in rng.sample(testing, budget)) for _ in range(100)]
     correct_pairs = sum(
-        next(row[1] for row in by_hash[key] if not row[2])
-        > next(row[1] for row in by_hash[key] if row[2])
+        next(row[1] for row in by_hash[key] if not row[2]) > next(row[1] for row in by_hash[key] if row[2])
         for key in test_keys
     )
     holdout = confusion(testing, threshold)
     found = sum(row[2] for row in low_scores)
     independent_groups = len(test_keys) == len(groups) - cut
     return {
-        "benchmark": labels["benchmark"], "dataset_seed": labels["seed"],
-        "evaluation_seed": seed, "model": manifest["config"].get("model"),
+        "benchmark": labels["benchmark"],
+        "dataset_seed": labels["seed"],
+        "evaluation_seed": seed,
+        "model": manifest["config"].get("model"),
         "model_revision": manifest["config"].get("model_revision"),
-        "calibration_groups": cut, "holdout_groups": len(groups) - cut,
+        "calibration_groups": cut,
+        "holdout_groups": len(groups) - cut,
         "pairs_ordered_correctly": correct_pairs,
         "holdout_pairs": len(test_keys),
         "pair_accuracy": correct_pairs / len(test_keys),
@@ -253,19 +301,25 @@ def evaluate(release: Path, label_path: Path, budget: int, seed: int) -> dict[st
         ),
         "random_pair_order_one_sided_p_if_separate_groups": (
             sum(math.comb(len(test_keys), k) for k in range(correct_pairs, len(test_keys) + 1))
-            / 2 ** len(test_keys) if independent_groups else None
+            / 2 ** len(test_keys)
+            if independent_groups
+            else None
         ),
         "threshold_selected_on_calibration": threshold,
         "holdout_at_calibrated_threshold": holdout,
         "holdout_precision_group_bootstrap95": grouped_precision_interval(
-            [[row for key in sorted(by_visual_group[group]) for row in by_hash[key]]
-             for group in groups[cut:]],
-            threshold, seed + 1,
+            [
+                [row for key in sorted(by_visual_group[group]) for row in by_hash[key]]
+                for group in groups[cut:]
+            ],
+            threshold,
+            seed + 1,
         ),
         "holdout_precision_wilson95_iid_approximation": wilson95(
             holdout["tp"], holdout["tp"] + holdout["fp"]
         ),
-        "review_budget": budget, "model_ranked_mismatches": found,
+        "review_budget": budget,
+        "model_ranked_mismatches": found,
         "random_top_k_one_sided_p_on_fixed_pool": random_tail(
             found, budget, sum(row[2] for row in testing), len(testing)
         ),
