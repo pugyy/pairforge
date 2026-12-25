@@ -48,6 +48,8 @@
 
 ## 从 1.x 迁移
 
+Windows 上优先使用快速开始中的 Python 3.12。如果 Python 3.11 在中文项目路径上读取开发安装的 `.pth` 文件时出现 GBK 解码错误，请在干净环境执行 `uv sync --locked --python 3.11 --no-editable`，再用 `uv run --no-sync pairforge --version` 检查。后续命令沿用 `uv run --no-sync`，可选依赖在同步时添加。源码变更后需要重新同步。
+
 `verify` 与 `diff` 保留旧版读取路径，已用 0.1.0 和 1.x 归档检查。没有样本指纹的早期发布物需从原始输入重建后才能导出决定。1.x 分片缓存不作为 2.0 评分依据。改用按清单读取分卷的接口，注意 EXIF 方向、人工修订的空分数和新版图片上限。相同输入重新构建会生成不同的 2.0 发布版本。
 
 ---
@@ -101,5 +103,7 @@ Each Parquet row contains `sample_id`, `source`, `source_image_id`, `image_sha25
 - Image decoding and Arrow I/O are bounded in batches. Row metadata and the visual graph reside in memory. Dense neighborhoods can produce quadratic edge counts. Measure representative collections before scaling. Splitting connected families into independent jobs can undermine leakage checks.
 
 ## Migration from 1.x
+
+On Windows, prefer Python 3.12 as in the quickstart. If Python 3.11 fails to decode an editable `.pth` on a non-ASCII project path, use `uv sync --locked --python 3.11 --no-editable` in a fresh environment. Check with `uv run --no-sync pairforge --version` and keep using `uv run --no-sync` for commands. Select extras at sync time and sync again after source edits.
 
 Archived 0.1.0 and 1.x releases remain readable by `verify` and `diff`. Rebuild fingerprint-free legacy inputs before exporting review decisions. The 2.0 score cache starts fresh. Update readers to follow the part inventory, account for orientation-aware dimensions and nullable corrected scores, and check input limits. Rebuilding old inputs creates a new 2.0 release identity.

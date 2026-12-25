@@ -1,6 +1,5 @@
 """Download a pinned SugarCrepe slice and measure caption screening."""
 
-import json
 import math
 import random
 import re
@@ -11,7 +10,8 @@ from statistics import mean, quantiles
 from typing import Any
 from urllib.request import urlopen
 
-from .pipeline import digest, json_bytes, read_json, verify_with_audit, write_atomic
+from .common import dataset_staging, digest, digest_file, json_bytes, parse_json, read_json, write_atomic
+from .pipeline import verify_with_audit
 
 REVISION = "0047054b243992f0fad63d6f64f7544862daf846"
 CAPTIONS = f"https://raw.githubusercontent.com/RAIVNLab/sugar-crepe/{REVISION}/data/replace_obj.json"
@@ -40,11 +40,50 @@ def fetch_bytes(url: str) -> bytes:
 def fetch_benchmark(target: Path, pairs: int, seed: int) -> dict[str, str | int]:
     if type(pairs) is not int or not 4 <= pairs <= 500:
         raise ValueError("Select between 4 and 500 distinct benchmark pairs.")
-    target.mkdir(parents=True, exist_ok=True)
+    if type(seed) is not int:
+        raise ValueError("The benchmark seed must be an integer.")
+    manifest, labels = target / "samples.jsonl", target / "benchmark.json"
+    if manifest.is_file() and labels.is_file():
+        _verify_download(target, pairs, seed)
+    else:
+        with dataset_staging(target) as stage:
+            _download(stage, pairs, seed)
+    return {"manifest": str(manifest), "labels": str(labels), "pairs": pairs, "samples": 2 * pairs}
+
+
+def _verify_download(target: Path, pairs: int, seed: int) -> None:
+    metadata = read_json(target / "benchmark.json")
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("source_url") != CAPTIONS
+        or metadata.get("pairs") != pairs
+        or metadata.get("seed") != seed
+        or metadata.get("input_sha256") != digest_file(target / "samples.jsonl")
+        or not isinstance(metadata.get("labels"), dict)
+        or len(metadata["labels"]) != pairs * 2
+    ):
+        raise ValueError("Different or edited benchmark. Choose an empty dataset directory.")
+    verified: dict[str, str] = {}
     images = target / "images"
-    images.mkdir(exist_ok=True)
+    for label in metadata["labels"].values():
+        filename = label.get("image") if isinstance(label, dict) else None
+        if not isinstance(filename, str) or not re.fullmatch(r"[0-9]{12}\.jpg", filename):
+            raise ValueError("Invalid filename in cached benchmark.")
+        path = images / filename
+        if filename not in verified:
+            if not path.is_file() or not path.resolve().is_relative_to(target.resolve()):
+                raise ValueError("Missing or external cached benchmark image.")
+            verified[filename] = digest_file(path)
+        if verified[filename] != label.get("image_sha256"):
+            raise ValueError("Cached benchmark image changed. Choose an empty dataset directory.")
+    if len(verified) != pairs:
+        raise ValueError("Unexpected image count in cached benchmark.")
+
+
+def _download(target: Path, pairs: int, seed: int) -> None:
+    images = target / "images"
     source_bytes = fetch_bytes(CAPTIONS)
-    entries = json.loads(source_bytes)
+    entries = parse_json(source_bytes)
     if not isinstance(entries, dict) or not all(isinstance(key, str) and key.isdecimal() for key in entries):
         raise ValueError("Malformed benchmark caption index.")
     pool = sorted(entries.items(), key=lambda item: int(item[0]))
@@ -58,7 +97,7 @@ def fetch_benchmark(target: Path, pairs: int, seed: int) -> dict[str, str | int]
         ):
             raise ValueError("Incomplete image or caption in benchmark.")
         filename = item["filename"]
-        if not re.fullmatch(r"\d{12}\.jpg", filename):
+        if not re.fullmatch(r"[0-9]{12}\.jpg", filename):
             raise ValueError("Unexpected COCO filename from benchmark.")
         chosen.setdefault(filename, (key, item))
         if len(chosen) == pairs:
@@ -72,19 +111,13 @@ def fetch_benchmark(target: Path, pairs: int, seed: int) -> dict[str, str | int]
         from PIL import Image
 
         path = images / filename
-        cached = path.read_bytes() if path.is_file() else None
-        if cached is not None:
-            try:
-                with Image.open(BytesIO(cached)) as image:
-                    image.verify()
-            except (OSError, ValueError):
-                cached = None
-        if cached is None:
-            cached = fetch_bytes(IMAGES + filename)
-            with Image.open(BytesIO(cached)) as image:
-                image.verify()
-            write_atomic(path, cached)
-        return filename, digest(cached)
+        payload = fetch_bytes(IMAGES + filename)
+        with Image.open(BytesIO(payload), formats=("JPEG",)) as image:
+            if image.width * image.height > 16_000_000:
+                raise ValueError("Unexpected benchmark image dimensions.")
+            image.load()
+        write_atomic(path, payload)
+        return filename, digest(payload)
 
     with ThreadPoolExecutor(max_workers=6) as executor:
         image_hashes = dict(executor.map(download, chosen))
@@ -124,12 +157,6 @@ def fetch_benchmark(target: Path, pairs: int, seed: int) -> dict[str, str | int]
             }
         ),
     )
-    return {
-        "manifest": str(manifest_path),
-        "labels": str(target / "benchmark.json"),
-        "pairs": pairs,
-        "samples": len(manifest_rows),
-    }
 
 
 def confusion(rows: list[ScoredSample], threshold: float) -> dict[str, int | float]:

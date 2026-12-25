@@ -1,17 +1,22 @@
 """Generate a tiny fixture without downloads or production data."""
+
 import json
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from .common import dataset_staging
 
-def make_demo(target: Path):
+
+def make_demo(target: Path) -> Path:
+    with dataset_staging(target) as stage:
+        _generate(stage)
+    return target / "samples.jsonl"
+
+
+def _generate(target: Path) -> None:
     manifest = target / "samples.jsonl"
-    if manifest.exists():
-        raise ValueError(f"Demo manifest already exists: {manifest}")
-    target.mkdir(parents=True, exist_ok=True)
     images = target / "images"
-    images.mkdir(exist_ok=True)
     specs = [
         ("circle-red", "red", "circle"),
         ("square-blue", "blue", "square"),
@@ -48,14 +53,21 @@ def make_demo(target: Path):
     ]
     with manifest.open("w", encoding="utf-8") as output:
         for sample_id, image_id, description in records:
-            output.write(json.dumps({
-                "sample_id": sample_id,
-                "source": "pairforge-generated",
-                "source_image_id": image_id,
-                "image_path": f"images/{image_id}.png",
-                "caption": description,
-            }) + "\n")
-    scores = {sample_id: (0.05 if sample_id == "blue-wrong" else 0.80)
-              for sample_id, _, description in records if description.strip()}
+            output.write(
+                json.dumps(
+                    {
+                        "sample_id": sample_id,
+                        "source": "pairforge-generated",
+                        "source_image_id": image_id,
+                        "image_path": f"images/{image_id}.png",
+                        "caption": description,
+                    }
+                )
+                + "\n"
+            )
+    scores = {
+        sample_id: (0.05 if sample_id == "blue-wrong" else 0.80)
+        for sample_id, _, description in records
+        if description.strip()
+    }
     (target / "fixture_scores.json").write_text(json.dumps(scores, indent=2), encoding="utf-8")
-    return manifest

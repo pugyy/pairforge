@@ -95,6 +95,28 @@ def write_atomic(path: Path, data: bytes) -> None:
         handle.write(data)
 
 
+@contextmanager
+def dataset_staging(target: Path) -> Iterator[Path]:
+    """Generate inputs privately. Publish the manifest last and never replace a user's files."""
+    target.mkdir(parents=True, exist_ok=True)
+    if any(target.iterdir()):
+        raise ValueError(f"Choose an empty dataset directory: {target}")
+    with tempfile.TemporaryDirectory(dir=target, prefix=".dataset-") as temporary:
+        stage = Path(temporary)
+        (stage / "images").mkdir()
+        yield stage
+        if any(path.name != stage.name for path in target.iterdir()):
+            raise ValueError(f"Dataset directory changed during generation: {target}")
+        (stage / "images").rename(target / "images")
+        # The only other products are small JSON metadata and a JSONL manifest.
+        for path in sorted(stage.iterdir(), key=lambda file: file.name == "samples.jsonl"):
+            with (target / path.name).open("xb") as handle:
+                handle.write(path.read_bytes())
+                handle.flush()
+                os.fsync(handle.fileno())
+        sync_directory(target)
+
+
 def public_fields(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if not k.startswith("_")}
 

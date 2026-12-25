@@ -47,6 +47,8 @@ uv run --locked python examples/measure_visual_index.py --catalog 1800 --noise 4
 
 ### 2. CLIP 图文排序
 
+首次下载请用空目录。相同参数再次运行时，程序核对已有清单与图片摘要并离线复用。更换种子、数量或遇到文件改动时，请指定另一个空目录。生成中断后，尚未完成的下载不会出现在清单里。
+
 ```powershell
 uv run --locked pairforge fetch-benchmark demo-output/benchmark --pairs 64 --seed 42
 $job = uv run --locked --extra clip pairforge build demo-output/benchmark/samples.jsonl --output demo-output/scored --scorer clip --threshold 0.30 --split-strategy family
@@ -121,6 +123,8 @@ uv run --locked python examples/measure_visual_index.py --catalog 1800 --noise 4
 The first experiment generates 20 distinct structures, each with 50 tonal variants. The adaptive strategy retained 905 rows with a 10% budget and 12 families spanning splits. Family allocation retained all 1,000 rows with 16 / 2 / 2 families across train, validation and test. The second experiment measures dense structural buckets and random noise separately from decoding.
 
 ### 2. CLIP image–caption ranking
+
+Start with an empty directory. Repeating the same command checks manifest and image digests and reuses the local dataset offline. Choose a fresh directory if the seed, sample count or files change. An interrupted download leaves no incomplete manifest.
 
 ```sh
 uv run --locked pairforge fetch-benchmark demo-output/benchmark --pairs 64 --seed 42

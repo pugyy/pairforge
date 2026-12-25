@@ -1,4 +1,5 @@
 """Run optional integrations against small, real or deterministic inputs."""
+
 import argparse
 import json
 from pathlib import Path
@@ -14,8 +15,9 @@ def ray_smoke(output: Path) -> dict[str, Any]:
     args = (FIXTURE / "samples.jsonl", "fixture", 0.2, 3, FIXTURE / "fixture_scores.json")
     manifest, scorer, threshold, shard_size, fixtures = args
     reference = build(manifest, output / "local", scorer, threshold, shard_size, fixtures)
-    parallel = build(manifest, output / "ray", scorer, threshold, shard_size, fixtures,
-                     executor="ray", workers=2)
+    parallel = build(
+        manifest, output / "ray", scorer, threshold, shard_size, fixtures, executor="ray", workers=2
+    )
     normal_path, ray_path = Path(reference["release"]), Path(parallel["release"])
     if parallel["shards_computed"] != 3 or parallel["rows_scored_this_run"] != 8:
         raise RuntimeError("Ray did not execute the expected three fresh shards.")
@@ -28,6 +30,7 @@ def ray_smoke(output: Path) -> dict[str, Any]:
 
 def clip_smoke(output: Path) -> dict[str, Any]:
     dataset = fetch_benchmark(output / "dataset", pairs=8, seed=42)
+    assert fetch_benchmark(output / "dataset", pairs=8, seed=42) == dataset
     result = build(Path(str(dataset["manifest"])), output / "clip", "clip", 0.20, 4, None)
     release = Path(result["release"])
     metrics = evaluate(release, Path(str(dataset["labels"])), budget=4, seed=2026)
